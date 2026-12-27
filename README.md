@@ -115,3 +115,7 @@ Restart with `systemctl --user restart ins-grade-watch.service`. Stop and disabl
 - Private files are in `~/.ins-grade-watch/` locally or `/data/state` in the container. Protect these like your password. Avoid copying a live session between machines.
 
 After installing the local app, run `.venv/bin/python -m unittest discover -s tests -v`. Tests use synthetic portal pages in Chromium and simulated Telegram calls. They require no real credentials.
+
+## License
+
+[MIT](LICENSE)
