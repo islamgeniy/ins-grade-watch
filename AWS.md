@@ -19,14 +19,15 @@ Six months at those rates uses about **$73.20** of eligible credits. Actual pric
 
 ## 1. Prepare your Mac
 
-Use the new project ZIP. If you have an older watcher, stop it with **Ctrl+C**. Keep the original ZIP at `~/Downloads/ins-grade-watch.zip` and extract it into `~/Downloads/ins-grade-watch`. Use Python 3.10 or later. Run
+If you have an older watcher, stop it with **Ctrl+C**. Use Python 3.10 or later. Run
 
 ```sh
-cd ~/Downloads/ins-grade-watch
+git clone https://github.com/islamgeniy/ins-grade-watch.git ~/ins-grade-watch
+cd ~/ins-grade-watch
 sh start.sh env
 ```
 
-The helper reuses your existing Telegram pairing or guides you through pairing a new [@BotFather](https://t.me/BotFather) bot. It prompts for INS credentials with input hidden. It creates a private `.env` with the four required values. Skip this command if you already filled in the file. Keep the original ZIP free of secrets.
+The helper reuses your existing Telegram pairing or guides you through pairing a new [@BotFather](https://t.me/BotFather) bot. It prompts for INS credentials with input hidden. It creates a private `.env` with the four required values. Skip this command if you already filled in the file.
 
 ## 2. Launch one EC2 instance
 
@@ -43,12 +44,11 @@ In the [EC2 console](https://console.aws.amazon.com/ec2/), follow [Launch instan
 Run these commands **on the Mac**. Replace `YOUR_PUBLIC_IP` with the address you copied. Verify the server's SSH host key on the first connection.
 
 ```sh
-cd ~/Downloads/ins-grade-watch
+cd ~/ins-grade-watch
 KEY="$HOME/Downloads/ins-watch.pem"
 HOST="ec2-user@YOUR_PUBLIC_IP"
 chmod 400 "$KEY"
 chmod 600 .env
-scp -i "$KEY" ../ins-grade-watch.zip "$HOST:~/ins-grade-watch.zip"
 scp -p -i "$KEY" .env "$HOST:~/ins-grade-watch.env"
 ssh -i "$KEY" "$HOST"
 ```
@@ -56,8 +56,8 @@ ssh -i "$KEY" "$HOST"
 Once logged in, run these commands **on EC2**.
 
 ```sh
-sudo yum install -y unzip
-unzip ins-grade-watch.zip
+sudo yum install -y git
+git clone https://github.com/islamgeniy/ins-grade-watch.git
 cd ins-grade-watch
 sh deploy-ec2.sh
 sudo journalctl -u ins-grade-watch-ec2 -f

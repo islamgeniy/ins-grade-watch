@@ -32,18 +32,19 @@ If INS sign-in fails, checks pause and the bot keeps answering. **Try signing in
 
 ## Prepare the private .env on your Mac
 
-1. Stop the old watcher with **Ctrl+C**. Extract the new ZIP into a fresh folder. Existing pairing and history normally live in `~/.ins-grade-watch/`, outside the project. Keep any previously filled `.env` safe when extracting updates.
+1. Stop the old watcher with **Ctrl+C**. Get the code with the command below. Existing pairing and history normally live in `~/.ins-grade-watch/`, outside the project. To update later, run `git pull`. Your `.env` is ignored by Git and stays in place.
 2. With Python 3.10 or later installed, open Terminal and run
 
 ```sh
-cd ~/Downloads/ins-grade-watch
+git clone https://github.com/islamgeniy/ins-grade-watch.git ~/ins-grade-watch
+cd ~/ins-grade-watch
 sh start.sh env
 ```
 
 3. Enter your INS student ID and password at the hidden prompts. The helper reuses your existing Telegram pairing. If you need a bot, send `/newbot` to [@BotFather](https://t.me/BotFather), paste its token into the local prompt, open the one-time link, and tap **Start**. The helper obtains your chat ID without another bot.
 4. The helper creates a private, **unencrypted** `.env` with mode 600. It refuses to replace edited values. To edit it yourself, use `nano .env`. In Finder, press **Command+Shift+.** to show hidden files.
 
-The ZIP includes a blank `.env` and a matching `.env.example`. These are the settings for server use.
+`.env.example` lists the settings for server use.
 
 ```dotenv
 INS_LOGIN=
@@ -87,7 +88,7 @@ GitHub is useful for a private copy of the source with secrets excluded. [GitHub
 
 A spare Linux computer works if it stays online. [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) also offers eligible VMs. Check availability and the Always Free label in your home region. Oracle can reclaim idle VMs. A small Ampere A1 Ubuntu VM with 1 OCPU and 2 GB RAM fits within its listed limits.
 
-On a Debian 12/13 computer with systemd, use a regular account with sudo access. Extract the project to `~/ins-grade-watch` and transfer the completed `.env` there privately. Then run
+On a Debian 12/13 computer with systemd, use a regular account with sudo access. Clone the project to `~/ins-grade-watch` and transfer the completed `.env` there privately. Then run
 
 ```sh
 cd ~/ins-grade-watch

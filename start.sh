@@ -1,5 +1,5 @@
 #!/bin/sh
-# Launch from the extracted folder on macOS or Linux.
+# Launch from the project folder on macOS or Linux.
 set -eu
 cd "$(dirname "$0")"
 
