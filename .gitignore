@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.ins-grade-watch/
+access.json
+bot.json
+state.json
+
+!.env.example
+*.pem
+*.key
+*.zip

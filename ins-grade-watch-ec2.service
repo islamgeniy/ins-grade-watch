@@ -1,0 +1,17 @@
+[Unit]
+Description=Inha INS grade watcher on EC2
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=docker run --rm --init --name ins-grade-watch --env-file /home/ec2-user/ins-grade-watch.env --volume ins-grade-watch-data:/data ins-grade-watch:local run
+ExecStop=-docker stop --time 15 ins-grade-watch
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=60
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

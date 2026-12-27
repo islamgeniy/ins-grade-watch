@@ -1,0 +1,16 @@
+[Unit]
+Description=Inha INS grade notifications
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ins-grade-watch
+ExecStart=%h/ins-grade-watch/.venv/bin/python -u watch.py run
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=60
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,10 @@
+.env
+.env.*
+.venv
+.git
+__pycache__
+.ins-grade-watch
+*.json
+*.zip
+*.pem
+*.key
