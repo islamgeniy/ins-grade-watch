@@ -101,10 +101,13 @@ function sample() {
 
 // Shared pieces
 
-const family = (grade) => ({ A: "a", B: "b", C: "c", D: "d", F: "d" })[grade in POINTS ? grade[0] : ""] ?? "";
+const LOOKS = {
+  "A+": "a-plus", A0: "a-zero", "B+": "b-plus", B0: "b-zero", "C+": "c-plus", C0: "c-zero",
+  "D+": "d-plus", D0: "d-zero", F: "f", A: "a-zero", B: "b-zero", C: "c-zero", D: "d-zero", "F/A": "f",
+};
 
 function square(grade, extra = "") {
-  const looks = grade ? family(grade) : "none";
+  const looks = grade ? (LOOKS[grade] ?? "") : "none";
   return el("span", { className: `square ${looks} ${grade.length > 2 ? "long" : ""} ${extra}` }, grade || "–");
 }
 
@@ -174,7 +177,7 @@ function showBreakdown(data) {
   $("breakdown").replaceChildren(
     places.length || others.length ? "" : el("p", { className: "empty" }, "No grades posted yet. Each one adds a square here."),
     ...rows.flatMap(([grade, titles], i) => {
-      const units = titles.map(() => el("i", { className: grade ? family(grade) || "square" : "none" }));
+      const units = titles.map(() => el("i", { className: grade ? (LOOKS[grade] ?? "square") : "none" }));
       const names = el("p", { className: "names", id: `names-${i}`, hidden: true }, titles.join(", "));
       const label = `${grade || "Waiting"}: ${titles.length} ${titles.length === 1 ? "course" : "courses"}`;
       const row = el("button", { type: "button", className: `bar ${grade ? "" : "wait"}`, disabled: !titles.length, ariaLabel: label },
@@ -314,7 +317,7 @@ function showCalculator(data) {
       picks.length
         ? tile("wide cyan", show(guess), el("span", {}, "estimated gpa"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
         : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa now")),
-      waiting.length ? tile("lime", show(best), "with all A+") : "",
+      waiting.length ? tile("magenta", show(best), "with all A+") : "",
     );
 
     // INS counts credits only for posted courses, so they reveal wrong entries.
@@ -362,7 +365,7 @@ function showCalculator(data) {
     const select = el("select", { ariaLabel: `Expected grade for ${course.title}` },
       el("option", { value: "" }, "Pick"), ...GRADES.map((grade) => el("option", { value: grade }, grade)));
     select.value = expected[course.key] ?? "";
-    const mark = () => select.classList.toggle("set", Boolean(select.value));
+    const mark = () => (select.className = LOOKS[select.value] ?? "");
     select.onchange = () => {
       if (select.value) expected[course.key] = select.value;
       else delete expected[course.key];

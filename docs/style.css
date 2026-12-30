@@ -27,9 +27,6 @@
   --accent: #4dbdf0;
   --cyan: #0e78ae;
   --magenta: #d80073;
-  --lime: #7fae22;
-  --violet: #9a5be0;
-  --orange: #d9820a;
   --edge: 16px;
   --bottom: max(env(safe-area-inset-bottom), var(--tg-safe-area-inset-bottom, 0px));
   --glide: cubic-bezier(0.1, 0.9, 0.2, 1);
@@ -151,10 +148,6 @@ h1 + h2 {
 .magenta {
   background: var(--magenta);
 }
-.lime {
-  background: var(--lime);
-  color: #000;
-}
 .flip {
   display: grid;
   transform-style: preserve-3d;
@@ -173,7 +166,7 @@ h1 + h2 {
   scale: 0.98;
 }
 
-/* Grade squares keep one colour per letter. The letter is always printed. */
+/* Every grade has its own colour. The letter is always printed too. */
 .square {
   width: 46px;
   height: 46px;
@@ -183,24 +176,45 @@ h1 + h2 {
   font-size: 20px;
   font-weight: 600;
   color: var(--ink);
-  background: #5c5c5c;
+  background-color: #5c5c5c;
 }
 .square.long {
   font-size: 13px;
 }
-.a {
-  background: var(--cyan);
+.a-plus {
+  background-color: #0e78ae;
 }
-.b {
-  background: var(--lime);
-  color: #000;
+.a-zero {
+  background-color: #7fae22;
 }
-.c {
-  background: var(--violet);
-  color: #000;
+.b-plus {
+  background-color: #9a5be0;
 }
-.d {
-  background: var(--orange);
+.b-zero {
+  background-color: #e07f10;
+}
+.c-plus {
+  background-color: #008a7e;
+}
+.c-zero {
+  background-color: #cf6fc6;
+}
+.d-plus {
+  background-color: #9b8a00;
+}
+.d-zero {
+  background-color: #9a4312;
+}
+.f {
+  background-color: #f94144;
+}
+.a-zero,
+.b-plus,
+.b-zero,
+.c-plus,
+.c-zero,
+.d-plus,
+.f {
   color: #000;
 }
 .none {
@@ -430,11 +444,11 @@ select {
   font-size: 16px;
   color: var(--ink);
   background: var(--control)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23b5b5b5' stroke-width='1.6'%3E%3Cpath d='M1.5 4 6 8.5 10.5 4'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.8'%3E%3Cpath d='M1.5 4 6 8.5 10.5 4'/%3E%3C/svg%3E")
     no-repeat right 12px center;
 }
-select.set {
-  background-color: var(--cyan);
+select:is(.a-zero, .b-plus, .b-zero, .c-plus, .c-zero, .d-plus, .f) {
+  color: #000;
 }
 .credits button {
   width: 44px;
