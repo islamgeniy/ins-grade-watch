@@ -30,6 +30,23 @@ The bot answers only the paired private chat. Times are in Tashkent time. A grad
 
 If INS sign-in fails, checks pause and the bot keeps answering. **Try signing in again** submits your saved password once more. If your password changed, update it on the server first and restart the watcher.
 
+## Mini app
+
+The bot can open a small app inside Telegram with your grades, a grade breakdown, your GPA over time, a posting timeline and a GPA calculator. [See it with sample data](https://islamgeniy.github.io/ins-grade-watch/).
+
+It is a static page in `docs/`, and it holds nobody's grades. The bot puts your last successful check in the private button's link, after `#`. Browsers do not send that part to the page's host, and the page is blocked from sending data anywhere. The link is stored in your Telegram chat, like the bot's messages.
+
+1. Fork this repository. In **Settings → Pages**, choose **Deploy from a branch**, then `main` and `/docs`.
+2. Add your page's address to `.env`, then restart the watcher.
+
+```dotenv
+MINI_APP_URL=https://YOUR_NAME.github.io/ins-grade-watch/
+```
+
+A **Grades** button appears beside the message box, and grade messages get an **Open app** button. Buttons under older messages keep showing the grades from that moment. Leave the setting empty to turn the app off.
+
+GPA history starts when you first run this version. INS does not show the bot credits per course, so you enter those in the calculator. They stay on your device.
+
 ## Prepare the private .env on your Mac
 
 1. Stop the old watcher with **Ctrl+C**. Get the code with the command below. Existing pairing and history normally live in `~/.ins-grade-watch/`, outside the project. To update later, run `git pull`. Your `.env` is ignored by Git and stays in place.
@@ -52,6 +69,7 @@ INS_PASSWORD=
 TELEGRAM_BOT_TOKEN=
 TELEGRAM_CHAT_ID=
 CHECK_INTERVAL_SECONDS=60
+MINI_APP_URL=
 ```
 
 Use one literal value per line, immediately after the first equals sign. No wrapping quotes, shell commands or inline comments. Symbols such as `$`, `#` and `=` are preserved. Do not run `source .env`. A private chat ID is a positive number. Your hosting provider's environment variables take precedence. The allowed interval is 30 to 86400 seconds.

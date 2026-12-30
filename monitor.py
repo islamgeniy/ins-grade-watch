@@ -6,9 +6,18 @@ import tempfile
 import time
 from pathlib import Path
 
+import mini_app
 import views
-from grades import Course, Report
-from telegram_bot import Action, TelegramError, acknowledge, edit, read_actions, send
+from grades import Change, Course, Report
+from telegram_bot import (
+    Action,
+    TelegramError,
+    acknowledge,
+    edit,
+    read_actions,
+    send,
+    set_app_button,
+)
 
 
 def load(path: Path) -> dict:
@@ -43,13 +52,17 @@ def write_private(path: Path, text: str) -> None:
 
 
 CHECK_GAP = 20  # seconds before another requested check reaches INS
+APP_GAP = 300  # seconds between refreshes of an unchanged mini app link
+MAX_HISTORY = 60
 
 
 class Monitor:
-    def __init__(self, path: Path, bot: dict, interval: int = 60):
+    def __init__(self, path: Path, bot: dict, interval: int = 60, app_url: str = ""):
         self.path = path
         self.bot = bot
         self.interval = interval
+        self.app_url = app_url
+        self.app_shared = 0.0
         self.state = load(path)
         self.queue = self.state.setdefault("queue", [])
         self.paused = False
@@ -69,7 +82,34 @@ class Monitor:
         return self.state.get("report", {}).get("checked", 0)
 
     def grades(self) -> list[dict]:
-        return views.grades(self.report(), self.checked())
+        return views.grades(self.report(), self.checked(), self.app())
+
+    def app(self) -> str:
+        """A mini app link holding the last good report, if the app is set up."""
+        report = self.report()
+        if not self.app_url or not report:
+            return ""
+        return mini_app.link(self.app_url, report, self.checked(), self.state.get("history", []))
+
+    def share_app(self) -> None:
+        """Keep the chat's menu button pointing at the latest report."""
+        if not self.app_url or time.time() - self.app_shared < APP_GAP:
+            return
+        self.app_shared = time.time()
+        try:
+            set_app_button(self.bot, self.app())
+        except TelegramError as exc:
+            print(f"{exc} Mini app button not updated.", flush=True)
+
+    def remember(self, report: Report, changes: list[Change], *, fresh: bool) -> None:
+        """Keep the moments when grades or the GPA moved, for the mini app's statistics."""
+        history = [] if fresh else self.state.get("history", [])
+        gpa = views.gpa(report.summary)
+        if not history or changes or gpa not in ("", history[-1]["gpa"]):
+            moved = [[change.course.key, change.old, change.course.grade] for change in changes]
+            history.append({"at": int(time.time()), "gpa": gpa, "changes": moved})
+            self.app_shared = 0.0
+        self.state["history"] = history[-MAX_HISTORY:]
 
     def status(self) -> dict:
         return views.status(
@@ -90,10 +130,11 @@ class Monitor:
             "summary": report.summary,
             "checked": time.time(),
         }
+        self.remember(report, changes, fresh=previous is None)
         if setup:
             self.queue.extend(self.grades())
         elif changes:
-            self.queue.append(views.alert(changes, report, old_summary))
+            self.queue.append(views.alert(changes, report, old_summary, self.app()))
         if not setup and self.state.get("problem"):
             self.queue.append(views.resumed())
         self.state["failures"] = 0

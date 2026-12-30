@@ -16,11 +16,16 @@ COMMANDS = {
 GRADES = ("📚 Grades", "grades")
 CHECK = ("🔄 Check now", "check")
 STATUS = ("ℹ️ Status", "status")
+APP = "📊 Open app"
 RESUME = ("🔑 Try signing in again", "resume")
 
 
 def message(lines: list[str], *buttons: tuple[str, str]) -> dict:
     return {"text": "\n".join(lines), "buttons": [list(button) for button in buttons]}
+
+
+def open_app(link: str) -> list[tuple[str, str]]:
+    return [(APP, link)] if link else []
 
 
 def clock(when: float) -> str:
@@ -39,7 +44,7 @@ def progress(report: Report) -> str:
     return f"{'▰' * filled}{'▱' * (width - filled)}  {report.posted} of {total} posted"
 
 
-def grades(report: Report | None, checked: float) -> list[dict]:
+def grades(report: Report | None, checked: float, app: str = "") -> list[dict]:
     """The full list, split between lines if a schedule is too long for one message."""
     if not report:
         return [message(["No grades read yet. The first INS check is still pending."], STATUS)]
@@ -63,10 +68,10 @@ def grades(report: Report | None, checked: float) -> list[dict]:
             size = 0
         chunks[-1].append(line)
         size += length
-    return [*(message(chunk) for chunk in chunks[:-1]), message(chunks[-1], CHECK, STATUS)]
+    return [*(message(chunk) for chunk in chunks[:-1]), message(chunks[-1], *open_app(app), CHECK, STATUS)]
 
 
-def alert(changes: list[Change], report: Report, old_summary: str) -> dict:
+def alert(changes: list[Change], report: Report, old_summary: str, app: str = "") -> dict:
     new = sum(not change.old for change in changes)
     if not new:
         title = "Grade changed" if len(changes) == 1 else f"{len(changes)} grades changed"
@@ -87,7 +92,7 @@ def alert(changes: list[Change], report: Report, old_summary: str) -> dict:
         lines.append(f"GPA <b>{now}</b>" + (f" (was {before})" if before not in ("", now) else ""))
     if report.posted == len(report.courses):
         lines += ["", "🏁 That’s every grade on the list."]
-    return message(lines, ("📚 All grades", "grades"))
+    return message(lines, *open_app(app), ("📚 All grades", "grades"))
 
 
 def status(

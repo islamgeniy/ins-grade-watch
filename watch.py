@@ -53,6 +53,7 @@ def configure_env() -> int:
             f"TELEGRAM_BOT_TOKEN={bot['token']}\n"
             f"TELEGRAM_CHAT_ID={bot['chat_id']}\n"
             "CHECK_INTERVAL_SECONDS=60\n"
+            "MINI_APP_URL=\n"
         ),
     )
     print("Saved .env with owner-only permissions. Keep it private.")
@@ -68,7 +69,7 @@ def setup(engine: Playwright, args: argparse.Namespace, settings: Settings) -> i
     if not bot or args.pair:
         bot = telegram_bot.pair()
         save(BOT, bot)
-    monitor = Monitor(STATE, bot)
+    monitor = Monitor(STATE, bot, app_url=settings.app_url)
     access: dict = {}
     credentials = settings.credentials
     if args.auto_login and not credentials:
@@ -147,10 +148,12 @@ def run(engine: Playwright, args: argparse.Namespace, settings: Settings) -> int
         return 2
     if settings.credentials:
         access.pop("credentials", None)
-    monitor = Monitor(STATE, bot, args.interval)
+    monitor = Monitor(STATE, bot, args.interval, settings.app_url)
     if not args.once:
         try:
             telegram_bot.set_menu(bot, views.COMMANDS)
+            if not settings.app_url:
+                telegram_bot.set_app_button(bot, "")
         except telegram_bot.TelegramError as exc:
             print(f"{exc} Command menu not updated.", flush=True)
         if not access.get("paused"):
@@ -171,6 +174,8 @@ def run(engine: Playwright, args: argparse.Namespace, settings: Settings) -> int
                 browser.close()
         monitor.paused = bool(access.get("paused"))
         delivered = monitor.deliver()
+        if ok:
+            monitor.share_app()
         if monitor.paused:
             option = " --auto-login" if "credentials" in access else ""
             print(

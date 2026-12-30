@@ -1,0 +1,465 @@
+"use strict";
+
+// Grades arrive in the part of the link after #, which browsers never send to a server.
+// This page keeps only the credits and expected grades you enter, on this device.
+
+const POINTS = {
+  "A+": 4.5, A0: 4, "B+": 3.5, B0: 3, "C+": 2.5, C0: 2, "D+": 1.5, D0: 1, F: 0,
+  A: 4, B: 3, C: 2, D: 1, "F/A": 0,
+};
+const GRADES = ["A+", "A0", "B+", "B0", "C+", "C0", "D+", "D0", "F"];
+const TABS = ["grades", "statistics", "calculator"];
+const CREDITS = 3;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const $ = (id) => document.getElementById(id);
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (name in node) node[name] = value;
+    else node.setAttribute(name, value);
+  }
+  node.append(...children.filter((child) => child !== null && child !== ""));
+  return node;
+}
+
+function svg(tag, props = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(props)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+const icon = (path) => svg("svg", { viewBox: "0 0 12 12", "aria-hidden": "true" }, svg("path", { d: path }));
+
+const store = {
+  get(name) {
+    try {
+      return JSON.parse(localStorage.getItem(`ins-${name}`));
+    } catch {
+      return null;
+    }
+  },
+  set(name, value) {
+    try {
+      localStorage.setItem(`ins-${name}`, JSON.stringify(value));
+    } catch {
+      // Private windows can refuse storage. Everything still works for this visit.
+    }
+  },
+};
+
+const clock = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Tashkent", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+const day = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Tashkent", day: "numeric", month: "short",
+});
+const when = (at) => `${clock.format(at * 1000)}, ${day.format(at * 1000)}`;
+
+// Reading the link
+
+async function unpack(text) {
+  const packed = Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const data = JSON.parse(await new Response(stream).text());
+  if (data.v !== 1 || !Array.isArray(data.courses) || !data.courses.length) throw new Error("Unknown data");
+  return {
+    ...data,
+    courses: data.courses.map(([number, section, title, grade]) => ({
+      key: `${number}/${section}`, number, section, title, grade,
+    })),
+    history: data.history.map(([at, gpa, changes]) => ({
+      at, gpa, changes: changes.map(([course, old, grade]) => ({ course, old, grade })),
+    })),
+  };
+}
+
+function sample() {
+  const now = Math.floor(Date.now() / 1000);
+  const names = [
+    ["MSC1020", "001", "Linear Algebra", "A+"], ["PHY1002", "003", "Physics 2", "A0"],
+    ["CSE2010", "002", "Discrete Mathematics", "B+"], ["GEN1031", "004", "Academic English 3", "A+"],
+    ["CSE2020", "001", "Data Structures", ""], ["ICE2004", "002", "Digital Logic Circuits", ""],
+    ["CSE1015", "001", "Creative Computing", ""],
+  ];
+  const moment = (days, gpa, ...changes) => ({ at: now - days * 86400, gpa, changes });
+  return {
+    sample: true, at: now, gpa: "4.13", attempted: "12", acquired: "12",
+    courses: names.map(([number, section, title, grade]) => ({
+      key: `${number}/${section}`, number, section, title, grade,
+    })),
+    history: [
+      moment(9.2, "4.00"),
+      moment(6.4, "3.50", { course: 2, old: "", grade: "B0" }),
+      moment(5.1, "3.75", { course: 2, old: "B0", grade: "B+" }),
+      moment(3.3, "4.00", { course: 3, old: "", grade: "A+" }),
+      moment(0.2, "4.13", { course: 0, old: "", grade: "A+" }),
+    ],
+  };
+}
+
+// Shared pieces
+
+const family = (grade) => ({ A: "a", B: "b", C: "c", D: "d", F: "d" })[grade in POINTS ? grade[0] : ""] ?? "";
+
+function square(grade, extra = "") {
+  const looks = grade ? family(grade) : "none";
+  return el("span", { className: `square ${looks} ${grade.length > 2 ? "long" : ""} ${extra}` }, grade || "–");
+}
+
+const tile = (look, value, ...foot) =>
+  el("div", { className: `tile ${look}` }, el("strong", {}, value), el("span", { className: "foot" }, ...foot));
+
+// Grades
+
+function showGrades(data) {
+  const posted = data.courses.filter((course) => course.grade);
+  const age = Date.now() / 1000 - data.at;
+  const ago = age < 5400 ? "" : age < 129600 ? `${Math.round(age / 3600)} hours ago · ` : `${Math.round(age / 86400)} days ago · `;
+  $("checked").textContent = `${data.sample ? "Sample data · " : ""}Checked ${ago}${when(data.at)}`;
+  $("stale").hidden = data.sample || age < 5400;
+
+  const seen = store.get("seen");
+  const news = new Map();
+  if (!data.sample) {
+    for (const moment of data.history) {
+      if (seen === null || moment.at <= seen) continue;
+      for (const change of moment.changes) news.set(change.course, change.grade);
+    }
+    store.set("seen", Math.max(seen ?? 0, data.at));
+  }
+
+  const count = tile("magenta", `${posted.length}/${data.courses.length}`, "posted");
+  let second = count;
+  if (news.size) {
+    const back = tile("magenta", [...news.values()].slice(0, 2).join(" "), `${news.size} new`);
+    second = el("button", { type: "button", className: "flip", ariaLabel: `${posted.length} of ${data.courses.length} posted, ${news.size} new` }, count, back);
+    const turn = () => second.classList.toggle("turned");
+    second.onclick = turn;
+    setTimeout(turn, 700);
+    setTimeout(() => second.classList.remove("turned"), 4200);
+  }
+  $("tiles").replaceChildren(
+    tile("wide cyan", data.gpa || "–", el("span", {}, "gpa"), el("span", {}, data.acquired ? `${data.acquired} credits` : "")),
+    second,
+  );
+  $("courses").replaceChildren(
+    ...data.courses
+      .map((course, i) => ({ course, fresh: news.has(i) }))
+      .sort((one, two) => Boolean(two.course.grade) - Boolean(one.course.grade))
+      .map(({ course, fresh }) =>
+        el("li", { className: "row" },
+          square(course.grade),
+          el("div", { className: "title" }, course.title,
+            el("small", {}, `${course.number} · ${course.section}${course.grade ? "" : " · waiting"}`)),
+          fresh ? el("span", { className: "new" }, "new") : null)),
+  );
+}
+
+// Statistics
+
+function showBreakdown(data) {
+  const groups = new Map();
+  for (const course of data.courses) groups.set(course.grade, [...(groups.get(course.grade) ?? []), course.title]);
+  const waiting = groups.get("") ?? [];
+  groups.delete("");
+  // Show gaps between the best and lowest grade. Results outside the scale follow.
+  const places = [...groups.keys()].map((grade) => GRADES.indexOf(grade)).filter((place) => place >= 0);
+  const scale = places.length ? GRADES.slice(Math.min(...places), Math.max(...places) + 1) : [];
+  const others = [...groups.keys()].filter((grade) => !GRADES.includes(grade)).sort();
+  const rows = [...scale, ...others].map((grade) => [grade, groups.get(grade) ?? []]);
+  if (waiting.length) rows.push(["", waiting]);
+
+  $("breakdown").replaceChildren(
+    places.length || others.length ? "" : el("p", { className: "empty" }, "No grades posted yet. Each one adds a square here."),
+    ...rows.flatMap(([grade, titles], i) => {
+      const units = titles.map(() => el("i", { className: grade ? family(grade) || "square" : "none" }));
+      const names = el("p", { className: "names", id: `names-${i}`, hidden: true }, titles.join(", "));
+      const label = `${grade || "Waiting"}: ${titles.length} ${titles.length === 1 ? "course" : "courses"}`;
+      const row = el("button", { type: "button", className: `bar ${grade ? "" : "wait"}`, disabled: !titles.length, ariaLabel: label },
+        el("b", {}, grade || "waiting"),
+        el("span", { className: "units" }, ...units),
+        el("span", { className: "count" }, String(titles.length)),
+        titles.length ? icon("M1.5 4 6 8.5 10.5 4") : el("span"));
+      if (titles.length) {
+        row.setAttribute("aria-expanded", "false");
+        row.setAttribute("aria-controls", names.id);
+        row.onclick = () => {
+          names.hidden = !names.hidden;
+          row.setAttribute("aria-expanded", String(!names.hidden));
+        };
+      }
+      return [row, names];
+    }),
+  );
+}
+
+const story = (data, moment, first) =>
+  moment.changes.map((change) => `${change.grade} ${data.courses[change.course].title}`).join(", ") ||
+  (first ? "recording started" : "GPA changed");
+
+function showTrend(data) {
+  const points = data.history
+    .map((moment, i) => ({ at: moment.at, gpa: Number.parseFloat(moment.gpa), text: story(data, moment, i === 0) }))
+    .filter((point) => Number.isFinite(point.gpa));
+  if (points.length < 2) {
+    const since = data.history.length ? ` Recording started ${day.format(data.history[0].at * 1000)}.` : "";
+    $("trend").replaceChildren(el("p", { className: "empty" }, `The line starts with your next GPA change.${since}`));
+    return;
+  }
+
+  const readout = el("p", { className: "readout" });
+  const plot = el("div", { className: "plot", tabIndex: 0, role: "slider", ariaLabel: "GPA over time", ariaValueMin: "0", ariaValueMax: String(points.length - 1) });
+  $("trend").replaceChildren(readout, plot);
+  let chosen = points.length - 1;
+  let choose = () => {};
+
+  const draw = () => {
+    const width = plot.clientWidth;
+    if (!width) return;
+    const [height, left, right, top, bottom] = [190, 34, 8, 10, 26];
+    const values = points.map((point) => point.gpa);
+    const span = Math.max(...values) - Math.min(...values);
+    const step = [0.05, 0.1, 0.25, 0.5, 1].find((size) => (span + size) / size <= 5) ?? 1;
+    const low = Math.max(0, Math.floor(Math.min(...values) / step - 0.01) * step);
+    const high = Math.max(low + step, Math.ceil(Math.max(...values) / step - 0.001) * step);
+    const x = (i) => left + 8 + (i * (width - left - right - 16)) / (points.length - 1);
+    const y = (gpa) => top + ((high - gpa) * (height - top - bottom)) / (high - low);
+    const chart = svg("svg", { height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
+    for (let value = low; value <= high + 0.001; value += step) {
+      const label = svg("text", { x: 0, y: y(value) + 4 }, value.toFixed(step < 0.5 ? 2 : 1));
+      chart.append(svg("line", { class: "grid", x1: left, x2: width - right, y1: y(value), y2: y(value) }), label);
+    }
+    // GPA holds its value until the next update, so the line moves in steps.
+    const path = points.map((point, i) => (i ? `H${x(i)}V${y(point.gpa)}` : `M${x(0)} ${y(point.gpa)}`)).join("");
+    const cross = svg("line", { class: "cross", y1: top, y2: height - bottom });
+    const dots = points.map((point, i) => svg("circle", { class: "dot", cx: x(i), cy: y(point.gpa), r: 6 }));
+    const [first, last] = [day.format(points[0].at * 1000), day.format(points.at(-1).at * 1000)];
+    chart.append(cross, svg("path", { class: "path", d: path }), ...dots,
+      svg("text", { x: left, y: height - 4 }, first),
+      svg("text", { x: width - right, y: height - 4, "text-anchor": "end" }, last === first ? "" : last));
+    plot.replaceChildren(chart);
+
+    choose = (i) => {
+      chosen = Math.min(points.length - 1, Math.max(0, i));
+      const point = points[chosen];
+      cross.setAttribute("x1", x(chosen));
+      cross.setAttribute("x2", x(chosen));
+      dots.forEach((dot, place) => dot.classList.toggle("on", place === chosen));
+      const details = `${when(point.at)} · ${point.text}`;
+      readout.replaceChildren(el("strong", {}, point.gpa.toFixed(2)), el("span", {}, details));
+      plot.setAttribute("aria-valuenow", chosen);
+      plot.setAttribute("aria-valuetext", `${point.gpa.toFixed(2)}, ${details}`);
+    };
+    choose(chosen);
+    const point = (event) => {
+      const place = event.clientX - plot.getBoundingClientRect().left;
+      choose(Math.round(((place - x(0)) / (x(points.length - 1) - x(0))) * (points.length - 1)));
+    };
+    plot.onpointermove = point;
+    plot.onpointerdown = point;
+  };
+  plot.onkeydown = (event) => {
+    const move = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -points.length, End: points.length }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    choose(chosen + move);
+  };
+  new ResizeObserver(draw).observe(plot);
+}
+
+function showTimeline(data) {
+  const items = data.history.map((moment, i) => {
+    const before = i ? data.history[i - 1].gpa : "";
+    const gpa = !moment.gpa ? "" : before && before !== moment.gpa ? `GPA ${before} → ${moment.gpa}` : `GPA ${moment.gpa}`;
+    const start = i ? "" : "Recording started";
+    return el("li", {},
+      el("time", { dateTime: new Date(moment.at * 1000).toISOString() }, when(moment.at)),
+      ...moment.changes.map((change) =>
+        el("div", { className: "row" }, square(change.grade, "small"),
+          el("div", { className: "title" }, data.courses[change.course].title,
+            change.old ? el("small", {}, `changed from ${change.old}`) : null))),
+      el("p", {}, [start, gpa].filter(Boolean).join(" · ")));
+  });
+  $("timeline").replaceChildren(...(items.length ? items.reverse() : [el("li", { className: "empty" }, "Nothing recorded yet.")]));
+}
+
+// Calculator
+
+function average(entries) {
+  const credits = entries.reduce((sum, [, credit]) => sum + credit, 0);
+  return credits ? entries.reduce((sum, [grade, credit]) => sum + POINTS[grade] * credit, 0) / credits : null;
+}
+
+function showCalculator(data) {
+  const saved = (!data.sample && store.get("calculator")) || {};
+  const credits = { ...saved.credits };
+  const expected = { ...saved.expected };
+  const posted = data.courses.filter((course) => course.grade);
+  const waiting = data.courses.filter((course) => !course.grade);
+  const credit = (course) => credits[course.key] ?? CREDITS;
+  const known = () => posted.filter((course) => course.grade in POINTS).map((course) => [course.grade, credit(course)]);
+  const check = el("p", { className: "hint" });
+
+  const update = () => {
+    if (!data.sample) store.set("calculator", { credits, expected });
+    const picks = waiting.filter((course) => expected[course.key]);
+    const guess = average([...known(), ...picks.map((course) => [expected[course.key], credit(course)])]);
+    const best = average([...known(), ...waiting.map((course) => ["A+", credit(course)])]);
+    const now = Number.parseFloat(data.gpa);
+    const left = waiting.length - picks.length;
+    const show = (value) => (value === null ? "–" : value.toFixed(2));
+    $("results").replaceChildren(
+      picks.length
+        ? tile("wide cyan", show(guess), el("span", {}, "estimated gpa"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
+        : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa now")),
+      waiting.length ? tile("lime", show(best), "with all A+") : "",
+    );
+
+    // INS counts credits only for posted courses, so they reveal wrong entries.
+    const total = posted.reduce((sum, course) => sum + credit(course), 0);
+    const mine = average(known());
+    const attempted = Number.parseFloat(data.attempted);
+    let text = "";
+    if (posted.length && attempted && total !== attempted) {
+      text = `INS counts ${attempted} credits for these courses. Yours add up to ${total}, so adjust them first.`;
+    } else if (mine !== null && Number.isFinite(now) && Math.abs(mine - now) > 0.011) {
+      text = `The total is right, but these credits give ${mine.toFixed(2)} and INS shows ${data.gpa}. Check which course has which credits.`;
+    }
+    check.classList.toggle("off", Boolean(text));
+    check.textContent = text || "These credits match your INS total and GPA.";
+    check.hidden = !posted.length || (!text && !attempted);
+  };
+
+  const stepper = (course) => {
+    const value = el("output", {});
+    const less = el("button", { type: "button", ariaLabel: `Fewer credits for ${course.title}` }, icon("M1 6h10"));
+    const more = el("button", { type: "button", ariaLabel: `More credits for ${course.title}` }, icon("M1 6h10M6 1v10"));
+    const show = () => {
+      const amount = credit(course);
+      value.textContent = `${amount} ${amount === 1 ? "credit" : "credits"}`;
+      less.disabled = amount <= 0;
+      more.disabled = amount >= 9;
+    };
+    const change = (by) => () => {
+      credits[course.key] = credit(course) + by;
+      show();
+      update();
+    };
+    less.onclick = change(-1);
+    more.onclick = change(1);
+    show();
+    return el("div", { className: "credits" }, less, value, more);
+  };
+
+  const entry = (course) => {
+    const name = el("div", { className: "title" }, course.title);
+    if (course.grade) {
+      const points = course.grade in POINTS ? "" : ", not counted in GPA";
+      return el("div", { className: "entry" }, name, el("span", { className: "pick" }, square(course.grade, "small"), `posted${points}`), stepper(course));
+    }
+    const select = el("select", { ariaLabel: `Expected grade for ${course.title}` },
+      el("option", { value: "" }, "Pick"), ...GRADES.map((grade) => el("option", { value: grade }, grade)));
+    select.value = expected[course.key] ?? "";
+    const mark = () => select.classList.toggle("set", Boolean(select.value));
+    select.onchange = () => {
+      if (select.value) expected[course.key] = select.value;
+      else delete expected[course.key];
+      mark();
+      update();
+    };
+    mark();
+    return el("div", { className: "entry" }, name, el("div", { className: "pick" }, select), stepper(course));
+  };
+
+  $("waiting").replaceChildren(
+    ...(waiting.length
+      ? [el("h2", {}, "expected grades"), ...waiting.map(entry)]
+      : [el("p", { className: "empty" }, "Every grade is posted, so there is nothing left to estimate.")]),
+  );
+  $("posted").replaceChildren(...(posted.length ? [el("h2", {}, "posted courses"), check, ...posted.map(entry)] : []));
+  update();
+}
+
+// Navigation
+
+function open(name, from) {
+  for (const tab of TABS) {
+    const chosen = tab === name;
+    $(tab).hidden = !chosen;
+    $(`tab-${tab}`).setAttribute("aria-selected", String(chosen));
+    $(`tab-${tab}`).tabIndex = chosen ? 0 : -1;
+  }
+  if (!from || from === name) return;
+  scrollTo(0, 0);
+  if (calm.matches) return;
+  // The heading travels further than the content, like turning to the next pane.
+  const side = Math.sign(TABS.indexOf(name) - TABS.indexOf(from));
+  const glide = (node, distance) =>
+    node.animate([{ translate: `${side * distance}px` }, { translate: "0" }], { duration: 260, easing: "cubic-bezier(0.1, 0.9, 0.2, 1)" });
+  for (const node of $(name).children) glide(node, node.tagName === "H1" ? 140 : 40);
+}
+
+function start(data) {
+  $("start").hidden = true;
+  $("app").hidden = false;
+  $("tabs").hidden = false;
+  showGrades(data);
+  showBreakdown(data);
+  showTrend(data);
+  showTimeline(data);
+  showCalculator(data);
+  let current = TABS[0];
+  const go = (name) => {
+    if (name !== current) window.Telegram?.WebApp?.HapticFeedback?.selectionChanged();
+    open(name, current);
+    current = name;
+  };
+  for (const tab of TABS) $(`tab-${tab}`).onclick = () => go(tab);
+  $("tabs").onkeydown = (event) => {
+    const move = { ArrowLeft: 2, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    go(TABS[(TABS.indexOf(current) + move) % 3]);
+    $(`tab-${current}`).focus();
+  };
+  open(current);
+}
+
+function welcome(text) {
+  $("start-text").textContent = text;
+  $("start").hidden = false;
+  $("sample").onclick = () => start(sample());
+}
+
+function meetTelegram() {
+  const app = window.Telegram?.WebApp;
+  if (!app?.initData && !app?.platform) return;
+  app.ready();
+  app.expand();
+  if (app.isVersionAtLeast("6.1")) {
+    app.setHeaderColor(app.isVersionAtLeast("6.9") ? "#000000" : "bg_color");
+    app.setBackgroundColor("#000000");
+  }
+  if (app.isVersionAtLeast("7.10")) app.setBottomBarColor("#1c1c1c");
+}
+
+async function main() {
+  $("telegram").addEventListener("load", meetTelegram);
+  if (window.Telegram) meetTelegram();
+  // Telegram adds its own details behind ours, after ? or &.
+  const packed = location.hash.slice(1).split(/[?&]/)[0];
+  if (!packed || packed.startsWith("tgWebApp")) {
+    welcome("Your grades, statistics and a GPA calculator. Open this page with the Grades button in your bot’s chat.");
+  } else if (!("DecompressionStream" in window)) {
+    welcome("This phone’s browser is too old for the app. Update it, or send /grades to your bot.");
+  } else {
+    try {
+      start(await unpack(packed));
+    } catch {
+      welcome("This link is damaged. Open the app again with the Grades button in your bot’s chat.");
+    }
+  }
+}
+
+main();

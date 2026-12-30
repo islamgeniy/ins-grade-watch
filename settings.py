@@ -13,6 +13,7 @@ class Settings:
     credentials: dict[str, str] | None = None
     bot: dict | None = None
     interval: int = 60
+    app_url: str = ""
 
 
 def read_settings(path: Path = ENV_FILE) -> Settings:
@@ -46,8 +47,12 @@ def read_settings(path: Path = ENV_FILE) -> Settings:
         raise SystemExit("TELEGRAM_CHAT_ID must be a positive private chat ID.")
     if not re.fullmatch(r"[0-9]{1,5}", interval) or not 30 <= int(interval) <= 86400:
         raise SystemExit("CHECK_INTERVAL_SECONDS must be between 30 and 86400.")
+    app_url = setting("MINI_APP_URL").strip()
+    if app_url and not re.fullmatch(r"https://[^\s/?#]+/[^\s?#]*", app_url):
+        raise SystemExit("MINI_APP_URL must start with https:// and contain no ? or #.")
     return Settings(
         credentials={"id": login, "password": password} if login else None,
         bot={"token": token, "chat_id": int(chat)} if token else None,
         interval=int(interval),
+        app_url=app_url,
     )

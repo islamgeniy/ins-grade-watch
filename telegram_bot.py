@@ -58,32 +58,37 @@ def content(message: str | dict) -> dict:
     params = {"text": message["text"], "parse_mode": "HTML"}
     if message["buttons"]:
         # Two buttons per row stay readable on a phone.
-        keys = [{"text": text, "callback_data": action} for text, action in message["buttons"]]
+        keys = [
+            {"text": text, "web_app": {"url": action}}
+            if action.startswith("https://")
+            else {"text": text, "callback_data": action}
+            for text, action in message["buttons"]
+        ]
         rows = [keys[i : i + 2] for i in range(0, len(keys), 2)]
         params["reply_markup"] = {"inline_keyboard": rows}
     return params
 
 
+def post(bot: dict, method: str, message: str | dict, **params) -> dict:
+    params |= {"chat_id": bot["chat_id"], "link_preview_options": {"is_disabled": True}}
+    try:
+        return call(bot["token"], method, **params, **content(message))
+    except TelegramError as exc:
+        if exc.code != 400 or "not modified" in exc.reason or isinstance(message, str):
+            raise
+        plain = [button for button in message["buttons"] if not button[1].startswith("https://")]
+        if len(plain) == len(message["buttons"]):
+            raise
+    # A rejected mini app link must never hold back the grade itself.
+    return call(bot["token"], method, **params, **content({**message, "buttons": plain}))
+
+
 def send(bot: dict, message: str | dict) -> dict:
-    return call(
-        bot["token"],
-        "sendMessage",
-        chat_id=bot["chat_id"],
-        protect_content=True,
-        link_preview_options={"is_disabled": True},
-        **content(message),
-    )
+    return post(bot, "sendMessage", message, protect_content=True)
 
 
 def edit(bot: dict, message_id: int, message: dict) -> None:
-    call(
-        bot["token"],
-        "editMessageText",
-        chat_id=bot["chat_id"],
-        message_id=message_id,
-        link_preview_options={"is_disabled": True},
-        **content(message),
-    )
+    post(bot, "editMessageText", message, message_id=message_id)
 
 
 def acknowledge(bot: dict, callback_id: str, text: str = "") -> None:
@@ -98,6 +103,17 @@ def set_menu(bot: dict, commands: dict[str, str]) -> None:
         "setMyCommands",
         commands=[{"command": name, "description": text} for name, text in commands.items()],
         scope={"type": "chat", "chat_id": bot["chat_id"]},
+    )
+
+
+def set_app_button(bot: dict, link: str) -> None:
+    """Open the mini app from the button beside the message box, or restore the default."""
+    button = {"type": "web_app", "text": "Grades", "web_app": {"url": link}}
+    call(
+        bot["token"],
+        "setChatMenuButton",
+        chat_id=bot["chat_id"],
+        menu_button=button if link else {"type": "default"},
     )
 
 

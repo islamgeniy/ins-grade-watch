@@ -3,6 +3,7 @@
 !requirements.txt
 !watch.py
 !grades.py
+!mini_app.py
 !monitor.py
 !telegram_bot.py
 !portal.py
