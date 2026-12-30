@@ -30,8 +30,6 @@ function svg(tag, props = {}, ...children) {
   return node;
 }
 
-const icon = (path) => svg("svg", { viewBox: "0 0 12 12", "aria-hidden": "true" }, svg("path", { d: path }));
-
 const store = {
   get(name) {
     try {
@@ -119,18 +117,18 @@ function sample() {
 
 // Shared pieces
 
-const LOOKS = {
+const COLOURS = {
   "A+": "a-plus", A0: "a-zero", "B+": "b-plus", B0: "b-zero", "C+": "c-plus", C0: "c-zero",
   "D+": "d-plus", D0: "d-zero", F: "f", A: "a-zero", B: "b-zero", C: "c-zero", D: "d-zero", "F/A": "f",
 };
 
-function square(grade, extra = "") {
-  const looks = grade ? (LOOKS[grade] ?? "") : "none";
-  return el("span", { className: `square ${looks} ${grade.length > 2 ? "long" : ""} ${extra}` }, grade || "–");
+function badge(grade, extra = "") {
+  const colour = grade ? (COLOURS[grade] ?? "other") : "none";
+  return el("span", { className: `badge ${colour} ${grade.length > 2 ? "long" : ""} ${extra}` }, ART.badge(grade), el("b", {}, grade));
 }
 
-const tile = (look, value, ...foot) =>
-  el("div", { className: `tile ${look}` }, el("strong", {}, value), el("span", { className: "foot" }, ...foot));
+const tile = (kind, value, ...foot) =>
+  el("div", { className: `tile ${kind}` }, el("strong", {}, value), " ", el("span", { className: "foot" }, ...foot));
 
 function average(entries) {
   const credits = entries.reduce((sum, [, credit]) => sum + credit, 0);
@@ -142,7 +140,7 @@ const credited = (amount) => `${amount} ${amount === 1 ? "credit" : "credits"}`;
 const counted = (courses) =>
   courses.filter((course) => course.grade in POINTS && course.credits !== undefined).map((course) => [course.grade, course.credits]);
 const everything = (data) => [...data.past.flatMap((term) => term.courses), ...data.courses];
-const chevron = () => icon("M1.5 4 6 8.5 10.5 4");
+const chevron = () => ART.icon("chevron");
 // "2025 Fall" becomes "Fall 25"
 const brief = (name) => name.replace(/^\d\d(\d\d) (.+)$/, "$2 $1");
 
@@ -157,28 +155,32 @@ function toggles(row, panel) {
 
 // Grades
 
+// Grades that arrived since the last visit on this device.
+function findNews(data) {
+  const news = new Map();
+  if (data.sample) return news;
+  const seen = store.get("seen");
+  for (const moment of data.history) {
+    if (seen === null || moment.at <= seen) continue;
+    for (const change of moment.changes) news.set(change.course, change.grade);
+  }
+  store.set("seen", Math.max(seen ?? 0, data.at));
+  return news;
+}
+
 function showGrades(data) {
   const posted = data.courses.filter((course) => course.grade);
   const age = Date.now() / 1000 - data.at;
   const ago = age < 5400 ? "" : age < 129600 ? `${Math.round(age / 3600)} hours ago · ` : `${Math.round(age / 86400)} days ago · `;
-  $("checked").textContent = `${data.sample ? "Sample data · " : ""}Checked ${ago}${when(data.at)}`;
+  $("checked").replaceChildren(ART.icon("checked"), `${data.sample ? "Sample data · " : ""}Checked ${ago}${when(data.at)}`);
   $("stale").hidden = data.sample || age < 5400;
 
-  const seen = store.get("seen");
-  const news = new Map();
-  if (!data.sample) {
-    for (const moment of data.history) {
-      if (seen === null || moment.at <= seen) continue;
-      for (const change of moment.changes) news.set(change.course, change.grade);
-    }
-    store.set("seen", Math.max(seen ?? 0, data.at));
-  }
-
-  const count = tile("magenta", `${posted.length}/${data.courses.length}`, "posted");
-  let second = count;
+  const news = findNews(data);
+  const count = (value, label) => tile("second count", value, label);
+  let second = count(`${posted.length} of ${data.courses.length}`, "posted");
   if (news.size) {
-    const back = tile("magenta", [...news.values()].slice(0, 2).join(" "), `${news.size} new`);
-    second = el("button", { type: "button", className: "flip", ariaLabel: `${posted.length} of ${data.courses.length} posted, ${news.size} new` }, count, back);
+    const back = count([...news.values()].slice(0, 2).join(" "), `${news.size} new`);
+    second = el("button", { type: "button", className: "flip", ariaLabel: `${posted.length} of ${data.courses.length} posted, ${news.size} new` }, second, back);
     const turn = () => second.classList.toggle("turned");
     second.onclick = turn;
     setTimeout(turn, 700);
@@ -186,20 +188,23 @@ function showGrades(data) {
   }
   $("tiles").replaceChildren(
     data.past.length
-      ? tile("wide cyan", data.gpa || "–", el("span", {}, "this term"), el("span", {}, `overall ${show(average(counted(everything(data))))}`))
-      : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa"), el("span", {}, data.acquired ? `${data.acquired} credits` : "")),
+      ? tile("first", data.gpa || "–", el("span", {}, "this term"), el("span", {}, `overall ${show(average(counted(everything(data))))}`))
+      : tile("first", data.gpa || "–", el("span", {}, "GPA"), el("span", {}, data.acquired ? `${data.acquired} credits` : "")),
     second,
   );
+
+  const listed = data.courses
+    .map((course, i) => ({ course, fresh: news.has(i) }))
+    .sort((one, two) => Boolean(two.course.grade) - Boolean(one.course.grade));
+  const colours = listed.map(({ course }) => (course.grade ? (COLOURS[course.grade] ?? "other") : ""));
+  $("sky").replaceChildren(ART.sky(colours, listed.map(({ course }) => POINTS[course.grade])));
   $("courses").replaceChildren(
-    ...data.courses
-      .map((course, i) => ({ course, fresh: news.has(i) }))
-      .sort((one, two) => Boolean(two.course.grade) - Boolean(one.course.grade))
-      .map(({ course, fresh }) =>
-        el("li", { className: "row" },
-          square(course.grade),
-          el("div", { className: "title" }, course.title,
-            el("small", {}, `${course.number} · ${course.section}${course.grade ? "" : " · waiting"}`)),
-          fresh ? el("span", { className: "new" }, "new") : null)),
+    ...listed.map(({ course, fresh }) =>
+      el("li", { className: "row" },
+        badge(course.grade),
+        el("div", { className: "title" }, course.title,
+          el("small", {}, `${course.number} · ${course.section}${course.grade ? "" : " · waiting"}`)),
+        fresh ? el("span", { className: "new" }, "new") : null)),
   );
 }
 
@@ -214,8 +219,8 @@ function showOverall(data) {
   const all = counted(everything(data));
   const best = terms.filter((term) => term.gpa !== null).sort((one, two) => two.gpa - one.gpa)[0];
   $("overall").replaceChildren(
-    tile("wide cyan", show(average(all)), el("span", {}, "overall gpa"), el("span", {}, credited(all.reduce((sum, [, credit]) => sum + credit, 0)))),
-    best ? tile("magenta", show(best.gpa), el("span", {}, "best term"), el("span", {}, brief(best.name))) : "",
+    tile("first", show(average(all)), el("span", {}, "overall"), el("span", {}, credited(all.reduce((sum, [, credit]) => sum + credit, 0)))),
+    best ? tile("second", show(best.gpa), el("span", {}, "best, ", el("span", { className: "whole" }, brief(best.name)))) : "",
   );
   $("official").hidden = !data.official;
   $("official").textContent = `INS shows ${data.official} for finished terms. It may count retaken or special courses differently.`;
@@ -225,7 +230,7 @@ function showOverall(data) {
   const posted = data.courses.filter((course) => course.grade).length;
   if (posted && Number.isFinite(now)) {
     const partly = posted < data.courses.length;
-    points.push({ gpa: now, tick: data.term ? brief(data.term) : "now", text: `${data.term || "This term"} · ${partly ? `${posted} of ${data.courses.length} posted` : "all posted"}`, open: partly });
+    points.push({ gpa: now, tick: data.term ? brief(data.term) : "now", text: `${data.term || "This term"} · ${partly ? `${posted} of ${data.courses.length} posted` : "all posted"}` });
   }
   $("by-term").hidden = points.length < 2;
   if (points.length > 1) chart($("terms-chart"), points, { name: "GPA by term" });
@@ -234,7 +239,7 @@ function showOverall(data) {
     ...terms.flatMap((term, i) => {
       const list = el("ul", { className: "courses inside", id: `term-${i}`, hidden: true },
         ...term.courses.map((course) =>
-          el("li", { className: "row" }, square(course.grade, "small"),
+          el("li", { className: "row" }, badge(course.grade, "small"),
             el("div", { className: "title" }, course.title, el("small", {}, `${course.number} · ${credited(course.credits)}`)))));
       const row = el("button", { type: "button", className: "bar term" },
         el("span", { className: "title" }, term.name), el("span", { className: "count" }, show(term.gpa)), chevron());
@@ -247,7 +252,7 @@ function showOverall(data) {
 function showBreakdown(data) {
   const major = (course) => course.kind?.startsWith("M-");
   const general = (course) => course.kind?.startsWith("GE-");
-  const filters = { "all terms": () => true, "this term": (course) => data.courses.includes(course), major, general };
+  const filters = { "All terms": () => true, "This term": (course) => data.courses.includes(course), Major: major, General: general };
   const pick = (name) => {
     for (const button of $("filters").children) button.setAttribute("aria-pressed", String(button.textContent === name));
     drawBreakdown(everything(data).filter(filters[name]));
@@ -256,7 +261,7 @@ function showBreakdown(data) {
   $("filters").replaceChildren(
     ...Object.keys(filters).map((name) => el("button", { type: "button", onclick: () => pick(name) }, name)),
   );
-  pick("all terms");
+  pick("All terms");
 }
 
 function drawBreakdown(courses) {
@@ -274,7 +279,7 @@ function drawBreakdown(courses) {
   $("breakdown").replaceChildren(
     places.length || others.length ? "" : el("p", { className: "empty" }, "No grades posted yet. Each one adds a square here."),
     ...rows.flatMap(([grade, titles], i) => {
-      const units = titles.map(() => el("i", { className: grade ? (LOOKS[grade] ?? "square") : "none" }));
+      const units = titles.map(() => el("i", { className: grade ? (COLOURS[grade] ?? "other") : "none" }, ART.unit(grade)));
       const names = el("p", { className: "names", id: `names-${i}`, hidden: true }, titles.join(", "));
       const label = `${grade || "Waiting"}: ${titles.length} ${titles.length === 1 ? "course" : "courses"}`;
       const row = el("button", { type: "button", className: `bar ${grade ? "" : "wait"}`, disabled: !titles.length, ariaLabel: label },
@@ -331,7 +336,10 @@ function chart(box, points, { name, stepped = false }) {
     // Within a term the GPA holds until the next update, so that line moves in steps.
     const path = points.map((point, i) => `${i ? (stepped ? `H${x(i)}V` : `L${x(i)} `) : `M${x(0)} `}${y(point.gpa)}`).join("");
     const cross = svg("line", { class: "cross", y1: top, y2: height - bottom });
-    const dots = points.map((point, i) => svg("circle", { class: point.open ? "dot open" : "dot", cx: x(i), cy: y(point.gpa), r: 6 }));
+    const dots = points.map((point, i) => {
+      const last = i === points.length - 1;
+      return svg("g", { class: last ? "dot last" : "dot" }, ...ART.marker(Math.round(x(i)), Math.round(y(point.gpa)), last));
+    });
     // Name every point when there is room, otherwise only the first and last.
     const roomy = !stepped && x(1) - x(0) >= 56;
     const ends = points.at(-1).tick === points[0].tick ? [0] : [0, points.length - 1];
@@ -375,7 +383,7 @@ function showTimeline(data) {
     return el("li", {},
       el("time", { dateTime: new Date(moment.at * 1000).toISOString() }, when(moment.at)),
       ...moment.changes.map((change) =>
-        el("div", { className: "row" }, square(change.grade, "small"),
+        el("div", { className: "row" }, badge(change.grade, "small"),
           el("div", { className: "title" }, data.courses[change.course].title,
             change.old ? el("small", {}, `changed from ${change.old}`) : null))),
       el("p", {}, [start, gpa].filter(Boolean).join(" · ")));
@@ -407,9 +415,9 @@ function showCalculator(data) {
     $("results").replaceChildren(
       el("div", { className: "tiles" },
         picks.length
-          ? tile("wide cyan", show(average(hoped)), el("span", {}, "estimated gpa"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
-          : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa now")),
-        waiting.length ? tile("magenta", show(average(top)), "with all A+") : null),
+          ? tile("first", show(average(hoped)), el("span", {}, "estimated"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
+          : tile("first", data.gpa || "–", el("span", {}, "GPA now")),
+        waiting.length ? tile("second", show(average(top)), "with all A+") : null),
       past.length
         ? el("p", { className: "strip" },
           el("span", {}, "overall ", el("strong", {}, show(average([...past, ...known()]))),
@@ -436,8 +444,8 @@ function showCalculator(data) {
   const stepper = (course) => {
     if (course.credits !== undefined) return el("span", { className: "credits" }, credited(course.credits));
     const value = el("output", {});
-    const less = el("button", { type: "button", ariaLabel: `Fewer credits for ${course.title}` }, icon("M1 6h10"));
-    const more = el("button", { type: "button", ariaLabel: `More credits for ${course.title}` }, icon("M1 6h10M6 1v10"));
+    const less = el("button", { type: "button", ariaLabel: `Fewer credits for ${course.title}` }, ART.icon("minus"));
+    const more = el("button", { type: "button", ariaLabel: `More credits for ${course.title}` }, ART.icon("plus"));
     const show = () => {
       const amount = credit(course);
       value.textContent = credited(amount);
@@ -459,12 +467,12 @@ function showCalculator(data) {
     const name = el("div", { className: "title" }, course.title);
     if (course.grade) {
       const points = course.grade in POINTS ? "" : ", not counted in GPA";
-      return el("div", { className: "entry" }, name, el("span", { className: "pick" }, square(course.grade, "small"), `posted${points}`), stepper(course));
+      return el("div", { className: "entry" }, name, el("span", { className: "pick" }, badge(course.grade, "small"), `posted${points}`), stepper(course));
     }
     const select = el("select", { ariaLabel: `Expected grade for ${course.title}` },
       el("option", { value: "" }, "Pick"), ...GRADES.map((grade) => el("option", { value: grade }, grade)));
     select.value = expected[course.key] ?? "";
-    const mark = () => (select.className = LOOKS[select.value] ?? "");
+    const mark = () => (select.className = COLOURS[select.value] ?? "");
     select.onchange = () => {
       if (select.value) expected[course.key] = select.value;
       else delete expected[course.key];
@@ -477,11 +485,11 @@ function showCalculator(data) {
 
   $("waiting").replaceChildren(
     ...(waiting.length
-      ? [el("h2", {}, "expected grades"), ...waiting.map(entry)]
+      ? [el("h2", {}, "Expected grades"), ...waiting.map(entry)]
       : [el("p", { className: "empty" }, "Every grade is posted, so there is nothing left to estimate.")]),
   );
   const unsure = posted.some((course) => course.credits === undefined);
-  $("posted").replaceChildren(...(unsure ? [el("h2", {}, "posted courses"), check, ...posted.map(entry)] : []));
+  $("posted").replaceChildren(...(unsure ? [el("h2", {}, "Posted courses"), check, ...posted.map(entry)] : []));
   update();
 }
 
@@ -508,6 +516,7 @@ function start(data) {
   $("start").hidden = true;
   $("app").hidden = false;
   $("tabs").hidden = false;
+  for (const tab of TABS) $(`tab-${tab}`).firstElementChild.replaceChildren(ART.icon(tab));
   showGrades(data);
   showOverall(data);
   showBreakdown(data);
@@ -531,6 +540,7 @@ function start(data) {
 }
 
 function welcome(text) {
+  $("start-logo").replaceChildren(ART.logo());
   $("start-text").textContent = text;
   $("start").hidden = false;
   $("sample").onclick = () => start(sample());
@@ -538,19 +548,18 @@ function welcome(text) {
 
 function meetTelegram() {
   const app = window.Telegram?.WebApp;
-  if (!app?.initData && !app?.platform) return;
+  if (!app) return;
   app.ready();
   app.expand();
-  if (app.isVersionAtLeast("6.1")) {
-    app.setHeaderColor(app.isVersionAtLeast("6.9") ? "#000000" : "bg_color");
-    app.setBackgroundColor("#000000");
-  }
-  if (app.isVersionAtLeast("7.10")) app.setBottomBarColor("#1c1c1c");
+  if (!app.isVersionAtLeast("6.1")) return;
+  app.setHeaderColor(app.isVersionAtLeast("6.9") ? "#0b1230" : "bg_color");
+  app.setBackgroundColor("#0b1230");
+  if (app.isVersionAtLeast("7.10")) app.setBottomBarColor("#111a42");
 }
 
 async function main() {
-  $("telegram").addEventListener("load", meetTelegram);
   if (window.Telegram) meetTelegram();
+  else $("telegram").addEventListener("load", meetTelegram);
   // Telegram adds its own details behind ours, after ? or &.
   const packed = location.hash.slice(1).split(/[?&]/)[0];
   if (!packed || packed.startsWith("tgWebApp")) {

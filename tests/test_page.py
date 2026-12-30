@@ -61,7 +61,8 @@ class PageTests(unittest.TestCase):
             {"at": now, "gpa": "3.75", "changes": [["B1/1", "C0", "B0"]]},
         ]
         page = self.open(mini_app.link(self.url, report, now, history) + TELEGRAM)
-        self.assertIn("2/3", page.inner_text("#tiles"))
+        self.assertIn("2 of 3 posted", page.inner_text("#tiles"))
+        self.assertEqual(page.locator("#courses .badge.none").count(), 1)
         self.assertIn("Signals · Сигналы", page.inner_text("#courses"))
         self.assertIn("<b>Database</b>", page.inner_text("#courses"))
         page.click("#tab-statistics")
@@ -87,7 +88,7 @@ class PageTests(unittest.TestCase):
         page.click("#tab-statistics")
         page.click("#terms .bar")
         self.assertIn("Statics", page.inner_text("#terms"))
-        page.click("#filters button:text-is('major')")
+        page.click("#filters button:text-is('Major')")
         self.assertEqual(page.locator("#breakdown .count").all_inner_texts(), ["1", "1"])
         page.click("#tab-calculator")
         self.assertEqual(page.locator(".credits button").count(), 0)
