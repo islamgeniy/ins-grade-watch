@@ -2,6 +2,9 @@
 
 This keeps the watcher online when your Mac is off. The setup uses **one Amazon Linux 2023 EC2 instance**, Docker, a persistent volume and a service that starts on reboot. You can disconnect SSH after the first report. No web server, inbound bot port or paid database is needed.
 
+> [!IMPORTANT]
+> On 30 December 2026, INS stopped answering from outside Uzbekistan, and AWS has no region there. Until that changes, this setup runs but cannot reach INS.
+
 ## Check the credit before launching
 
 AWS offers eligible new customers a [$100 sign-up credit](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html). The [Free account plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html) ends **six months after account creation or when credits run out**, whichever comes first. At that point access stops unless you upgrade. A paid account can incur charges beyond eligible credits. Check your actual balance, expiration date and account plan in AWS Billing. Budget alerts warn you about spending and do not impose a hard limit.
