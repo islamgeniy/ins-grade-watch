@@ -12,6 +12,13 @@ if [ ! -x .venv/bin/python ]; then
     python3 -m venv .venv
 fi
 python=.venv/bin/python
+# Python from python.org can lack trusted certificates on macOS, which blocks Telegram.
+if [ -z "${SSL_CERT_FILE-}" ] && [ -f /etc/ssl/cert.pem ] && "$python" -c '
+import ssl, sys
+paths = ssl.get_default_verify_paths()
+sys.exit(bool(paths.cafile or paths.capath))'; then
+    export SSL_CERT_FILE=/etc/ssl/cert.pem
+fi
 if [ ! -f .venv/.ready ] || [ requirements.txt -nt .venv/.ready ]; then
     "$python" -m pip install -r requirements.txt
     if [ "${1-}" = env ]; then
