@@ -4,9 +4,11 @@ import json
 import os
 import tempfile
 import time
+from dataclasses import astuple
 from pathlib import Path
 
 import mini_app
+import transcript
 import views
 from grades import Change, Course, Report
 from telegram_bot import (
@@ -53,6 +55,7 @@ def write_private(path: Path, text: str) -> None:
 
 CHECK_GAP = 20  # seconds before another requested check reaches INS
 APP_GAP = 300  # seconds between refreshes of an unchanged mini app link
+PAST_GAP = 86400  # seconds between transcript readings
 MAX_HISTORY = 60
 
 
@@ -65,6 +68,7 @@ class Monitor:
         self.app_shared = 0.0
         self.state = load(path)
         self.queue = self.state.setdefault("queue", [])
+        self.past_next = self.state.get("past", {}).get("read", 0) + PAST_GAP
         self.paused = False
         self.sign_in_at = 0.0
         self.next_check = 0.0
@@ -89,7 +93,30 @@ class Monitor:
         report = self.report()
         if not self.app_url or not report:
             return ""
-        return mini_app.link(self.app_url, report, self.checked(), self.state.get("history", []))
+        past = self.state.get("past", {})
+        return mini_app.link(
+            self.app_url,
+            report,
+            self.checked(),
+            self.state.get("history", []),
+            [transcript.Entry(*entry) for entry in past.get("entries", [])],
+            past.get("official", ""),
+        )
+
+    def past_due(self) -> bool:
+        return bool(self.app_url) and time.time() >= self.past_next
+
+    def record_past(self, rows: list[list[str]], official: str) -> None:
+        """Keep past terms and credits for the mini app."""
+        entries = transcript.parse(rows)
+        self.state["past"] = {
+            "read": time.time(),
+            "entries": [astuple(entry) for entry in entries],
+            "official": transcript.differs(entries, official),
+        }
+        self.past_next = time.time() + PAST_GAP
+        self.app_shared = 0.0
+        save(self.path, self.state)
 
     def share_app(self) -> None:
         """Keep the chat's menu button pointing at the latest report."""
@@ -104,6 +131,8 @@ class Monitor:
     def remember(self, report: Report, changes: list[Change], *, fresh: bool) -> None:
         """Keep the moments when grades or the GPA moved, for the mini app's statistics."""
         history = [] if fresh else self.state.get("history", [])
+        if fresh and "past" in self.state:
+            self.state["past"]["read"] = 0  # the finished term belongs in the past now
         gpa = views.gpa(report.summary)
         if not history or changes or gpa not in ("", history[-1]["gpa"]):
             moved = [[change.course.key, change.old, change.course.grade] for change in changes]

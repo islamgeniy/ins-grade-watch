@@ -10,7 +10,7 @@ if [ "$#" -lt 1 ]; then
 fi
 host="ec2-user@$1"
 key="${2:-$HOME/Downloads/ins-watch.pem}"
-files="Dockerfile .dockerignore requirements.txt watch.py grades.py mini_app.py monitor.py portal.py settings.py telegram_bot.py views.py"
+files="Dockerfile .dockerignore requirements.txt watch.py grades.py mini_app.py monitor.py portal.py settings.py telegram_bot.py transcript.py views.py"
 
 # Single quotes: everything in here runs on the server.
 remote='

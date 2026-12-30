@@ -44,9 +44,20 @@
 
       <section id="statistics" role="tabpanel" aria-labelledby="tab-statistics" hidden>
         <h1>statistics</h1>
+        <div class="tiles" id="overall"></div>
+        <p class="note" id="official" hidden></p>
+        <div id="by-term" hidden>
+          <h2>gpa by term</h2>
+          <div id="terms-chart"></div>
+        </div>
         <h2>grade breakdown</h2>
+        <div class="filters" id="filters" role="group" aria-label="Courses to count" hidden></div>
         <div id="breakdown"></div>
-        <h2>gpa over time</h2>
+        <div id="past" hidden>
+          <h2>past terms</h2>
+          <div id="terms"></div>
+        </div>
+        <h2>this term’s gpa</h2>
         <div id="trend"></div>
         <h2>posting timeline</h2>
         <ol class="timeline" id="timeline"></ol>
@@ -55,7 +66,7 @@
       <section id="calculator" role="tabpanel" aria-labelledby="tab-calculator" hidden>
         <h1>calculator</h1>
         <p class="checked">An estimate on the 4.5 scale. INS has the final word.</p>
-        <div class="tiles" id="results" aria-live="polite"></div>
+        <div id="results" aria-live="polite"></div>
         <div id="waiting"></div>
         <div id="posted"></div>
       </section>

@@ -32,7 +32,7 @@ If INS sign-in fails, checks pause and the bot keeps answering. **Try signing in
 
 ## Mini app
 
-The bot can open a small app inside Telegram with your grades, a grade breakdown, your GPA over time, a posting timeline and a GPA calculator. [See it with sample data](https://islamgeniy.github.io/ins-grade-watch/).
+The bot can open a small app inside Telegram with your grades, your overall GPA and GPA by term, a grade breakdown, past terms, a posting timeline and a GPA calculator. [See it with sample data](https://islamgeniy.github.io/ins-grade-watch/).
 
 It is a static page in `docs/`, and it holds nobody's grades. The bot puts your last successful check in the private button's link, after `#`. Browsers do not send that part to the page's host, and the page is blocked from sending data anywhere. The link is stored in your Telegram chat, like the bot's messages.
 
@@ -45,7 +45,9 @@ MINI_APP_URL=https://YOUR_NAME.github.io/ins-grade-watch/
 
 A **Grades** button appears beside the message box, and grade messages get an **Open app** button. Buttons under older messages keep showing the grades from that moment. Leave the setting empty to turn the app off.
 
-GPA history starts when you first run this version. INS does not show the bot credits per course, so you enter those in the calculator. They stay on your device.
+Past terms and credits come from **Academic Results → View Grades and Standings**. The bot reads that transcript when it starts and then once a day. It also contains your name and national ID number, so the bot takes only the course rows and the overall GPA, and leaves the rest in the browser page. If the transcript cannot be read, everything else keeps working and the calculator asks for credits instead.
+
+The overall GPA is a credit-weighted average on the 4.5 scale, including grades posted this term. The app says so if INS shows a different number. This term's GPA history starts when you first run this version.
 
 ## Prepare the private .env on your Mac
 

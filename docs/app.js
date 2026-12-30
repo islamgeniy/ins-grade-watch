@@ -1,7 +1,7 @@
 "use strict";
 
 // Grades arrive in the part of the link after #, which browsers never send to a server.
-// This page keeps only the credits and expected grades you enter, on this device.
+// This page keeps only what you enter in the calculator, on this device.
 
 const POINTS = {
   "A+": 4.5, A0: 4, "B+": 3.5, B0: 3, "C+": 2.5, C0: 2, "D+": 1.5, D0: 1, F: 0,
@@ -65,9 +65,13 @@ async function unpack(text) {
   const data = JSON.parse(await new Response(stream).text());
   if (data.v !== 1 || !Array.isArray(data.courses) || !data.courses.length) throw new Error("Unknown data");
   return {
-    ...data,
-    courses: data.courses.map(([number, section, title, grade]) => ({
-      key: `${number}/${section}`, number, section, title, grade,
+    term: "", official: "", ...data,
+    // Credits and kind come from the transcript, so they can be missing.
+    courses: data.courses.map(([number, section, title, grade, credits, kind]) => ({
+      key: `${number}/${section}`, number, section, title, grade, credits, kind,
+    })),
+    past: (data.past ?? []).map(([name, courses]) => ({
+      name, courses: courses.map(([number, title, credits, grade, kind]) => ({ number, title, credits, grade, kind })),
     })),
     history: data.history.map(([at, gpa, changes]) => ({
       at, gpa, changes: changes.map(([course, old, grade]) => ({ course, old, grade })),
@@ -78,16 +82,30 @@ async function unpack(text) {
 function sample() {
   const now = Math.floor(Date.now() / 1000);
   const names = [
-    ["MSC1020", "001", "Linear Algebra", "A+"], ["PHY1002", "003", "Physics 2", "A0"],
-    ["CSE2010", "002", "Discrete Mathematics", "B+"], ["GEN1031", "004", "Academic English 3", "A+"],
-    ["CSE2020", "001", "Data Structures", ""], ["ICE2004", "002", "Digital Logic Circuits", ""],
-    ["CSE1015", "001", "Creative Computing", ""],
+    ["MSC1020", "001", "Linear Algebra", "A+", 3, "GE-R"], ["PHY1002", "003", "Physics 2", "A0", 3, "GE-R"],
+    ["CSE2010", "002", "Discrete Mathematics", "B+", 3, "M-R"], ["GEN1031", "004", "Academic English 3", "A+", 3, "GE-R"],
+    ["CSE2020", "001", "Data Structures", "", 3, "M-R"], ["ICE2004", "002", "Digital Logic Circuits", "", 3, "M-R"],
+    ["CSE1015", "001", "Creative Computing", "", 2, "M-E"],
+  ];
+  const past = [
+    ["2025 Fall", [
+      ["Chemistry", 3, "B0", "GE-R"], ["Engineering Drawing", 2, "A0", "M-R"], ["Programming Basics", 3, "B+", "M-R"],
+      ["World History", 2, "C+", "GE-E"], ["Statistics", 3, "B0", "GE-R"],
+    ]],
+    ["2026 Spring", [
+      ["Philosophy", 2, "A0", "GE-E"], ["Web Design", 3, "A+", "M-E"], ["Probability", 3, "B+", "GE-R"],
+      ["Computer Architecture", 3, "B0", "M-R"], ["Statics", 3, "A0", "M-R"],
+    ]],
   ];
   const moment = (days, gpa, ...changes) => ({ at: now - days * 86400, gpa, changes });
   return {
-    sample: true, at: now, gpa: "4.13", attempted: "12", acquired: "12",
-    courses: names.map(([number, section, title, grade]) => ({
-      key: `${number}/${section}`, number, section, title, grade,
+    sample: true, at: now, gpa: "4.13", attempted: "12", acquired: "12", term: "2026 Fall", official: "",
+    courses: names.map(([number, section, title, grade, credits, kind]) => ({
+      key: `${number}/${section}`, number, section, title, grade, credits, kind,
+    })),
+    past: past.map(([name, courses], term) => ({
+      name,
+      courses: courses.map(([title, credits, grade, kind], i) => ({ number: `OLD${term + 1}0${i + 1}`, title, credits, grade, kind })),
     })),
     history: [
       moment(9.2, "4.00"),
@@ -113,6 +131,29 @@ function square(grade, extra = "") {
 
 const tile = (look, value, ...foot) =>
   el("div", { className: `tile ${look}` }, el("strong", {}, value), el("span", { className: "foot" }, ...foot));
+
+function average(entries) {
+  const credits = entries.reduce((sum, [, credit]) => sum + credit, 0);
+  return credits ? entries.reduce((sum, [grade, credit]) => sum + POINTS[grade] * credit, 0) / credits : null;
+}
+
+const show = (value) => (value === null ? "–" : value.toFixed(2));
+const credited = (amount) => `${amount} ${amount === 1 ? "credit" : "credits"}`;
+const counted = (courses) =>
+  courses.filter((course) => course.grade in POINTS && course.credits !== undefined).map((course) => [course.grade, course.credits]);
+const everything = (data) => [...data.past.flatMap((term) => term.courses), ...data.courses];
+const chevron = () => icon("M1.5 4 6 8.5 10.5 4");
+// "2025 Fall" becomes "Fall 25"
+const brief = (name) => name.replace(/^\d\d(\d\d) (.+)$/, "$2 $1");
+
+function toggles(row, panel) {
+  row.setAttribute("aria-expanded", "false");
+  row.setAttribute("aria-controls", panel.id);
+  row.onclick = () => {
+    panel.hidden = !panel.hidden;
+    row.setAttribute("aria-expanded", String(!panel.hidden));
+  };
+}
 
 // Grades
 
@@ -144,7 +185,9 @@ function showGrades(data) {
     setTimeout(() => second.classList.remove("turned"), 4200);
   }
   $("tiles").replaceChildren(
-    tile("wide cyan", data.gpa || "–", el("span", {}, "gpa"), el("span", {}, data.acquired ? `${data.acquired} credits` : "")),
+    data.past.length
+      ? tile("wide cyan", data.gpa || "–", el("span", {}, "this term"), el("span", {}, `overall ${show(average(counted(everything(data))))}`))
+      : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa"), el("span", {}, data.acquired ? `${data.acquired} credits` : "")),
     second,
   );
   $("courses").replaceChildren(
@@ -162,9 +205,63 @@ function showGrades(data) {
 
 // Statistics
 
+function showOverall(data) {
+  const terms = data.past.map((term) => ({ ...term, gpa: average(counted(term.courses)) }));
+  const has = terms.length > 0;
+  for (const id of ["overall", "past"]) $(id).hidden = !has;
+  if (!has) return;
+
+  const all = counted(everything(data));
+  const best = terms.filter((term) => term.gpa !== null).sort((one, two) => two.gpa - one.gpa)[0];
+  $("overall").replaceChildren(
+    tile("wide cyan", show(average(all)), el("span", {}, "overall gpa"), el("span", {}, credited(all.reduce((sum, [, credit]) => sum + credit, 0)))),
+    best ? tile("magenta", show(best.gpa), el("span", {}, "best term"), el("span", {}, brief(best.name))) : "",
+  );
+  $("official").hidden = !data.official;
+  $("official").textContent = `INS shows ${data.official} for finished terms. It may count retaken or special courses differently.`;
+
+  const points = terms.filter((term) => term.gpa !== null).map((term) => ({ gpa: term.gpa, tick: brief(term.name), text: `${term.name} · ${credited(counted(term.courses).reduce((sum, [, credit]) => sum + credit, 0))}` }));
+  const now = Number.parseFloat(data.gpa);
+  const posted = data.courses.filter((course) => course.grade).length;
+  if (posted && Number.isFinite(now)) {
+    const partly = posted < data.courses.length;
+    points.push({ gpa: now, tick: data.term ? brief(data.term) : "now", text: `${data.term || "This term"} · ${partly ? `${posted} of ${data.courses.length} posted` : "all posted"}`, open: partly });
+  }
+  $("by-term").hidden = points.length < 2;
+  if (points.length > 1) chart($("terms-chart"), points, { name: "GPA by term" });
+
+  $("terms").replaceChildren(
+    ...terms.flatMap((term, i) => {
+      const list = el("ul", { className: "courses inside", id: `term-${i}`, hidden: true },
+        ...term.courses.map((course) =>
+          el("li", { className: "row" }, square(course.grade, "small"),
+            el("div", { className: "title" }, course.title, el("small", {}, `${course.number} · ${credited(course.credits)}`)))));
+      const row = el("button", { type: "button", className: "bar term" },
+        el("span", { className: "title" }, term.name), el("span", { className: "count" }, show(term.gpa)), chevron());
+      toggles(row, list);
+      return [[row, list]];
+    }).reverse().flat(),
+  );
+}
+
 function showBreakdown(data) {
+  const major = (course) => course.kind?.startsWith("M-");
+  const general = (course) => course.kind?.startsWith("GE-");
+  const filters = { "all terms": () => true, "this term": (course) => data.courses.includes(course), major, general };
+  const pick = (name) => {
+    for (const button of $("filters").children) button.setAttribute("aria-pressed", String(button.textContent === name));
+    drawBreakdown(everything(data).filter(filters[name]));
+  };
+  $("filters").hidden = !data.past.length;
+  $("filters").replaceChildren(
+    ...Object.keys(filters).map((name) => el("button", { type: "button", onclick: () => pick(name) }, name)),
+  );
+  pick("all terms");
+}
+
+function drawBreakdown(courses) {
   const groups = new Map();
-  for (const course of data.courses) groups.set(course.grade, [...(groups.get(course.grade) ?? []), course.title]);
+  for (const course of courses) groups.set(course.grade, [...(groups.get(course.grade) ?? []), course.title]);
   const waiting = groups.get("") ?? [];
   groups.delete("");
   // Show gaps between the best and lowest grade. Results outside the scale follow.
@@ -184,15 +281,8 @@ function showBreakdown(data) {
         el("b", {}, grade || "waiting"),
         el("span", { className: "units" }, ...units),
         el("span", { className: "count" }, String(titles.length)),
-        titles.length ? icon("M1.5 4 6 8.5 10.5 4") : el("span"));
-      if (titles.length) {
-        row.setAttribute("aria-expanded", "false");
-        row.setAttribute("aria-controls", names.id);
-        row.onclick = () => {
-          names.hidden = !names.hidden;
-          row.setAttribute("aria-expanded", String(!names.hidden));
-        };
-      }
+        titles.length ? chevron() : el("span"));
+      if (titles.length) toggles(row, names);
       return [row, names];
     }),
   );
@@ -204,17 +294,21 @@ const story = (data, moment, first) =>
 
 function showTrend(data) {
   const points = data.history
-    .map((moment, i) => ({ at: moment.at, gpa: Number.parseFloat(moment.gpa), text: story(data, moment, i === 0) }))
+    .map((moment, i) => ({ gpa: Number.parseFloat(moment.gpa), tick: day.format(moment.at * 1000), text: `${when(moment.at)} · ${story(data, moment, i === 0)}` }))
     .filter((point) => Number.isFinite(point.gpa));
   if (points.length < 2) {
     const since = data.history.length ? ` Recording started ${day.format(data.history[0].at * 1000)}.` : "";
     $("trend").replaceChildren(el("p", { className: "empty" }, `The line starts with your next GPA change.${since}`));
     return;
   }
+  chart($("trend"), points, { name: "This term’s GPA over time", stepped: true });
+}
 
+// A line of GPA values. Move a finger, pointer or the arrow keys to read each one.
+function chart(box, points, { name, stepped = false }) {
   const readout = el("p", { className: "readout" });
-  const plot = el("div", { className: "plot", tabIndex: 0, role: "slider", ariaLabel: "GPA over time", ariaValueMin: "0", ariaValueMax: String(points.length - 1) });
-  $("trend").replaceChildren(readout, plot);
+  const plot = el("div", { className: "plot", tabIndex: 0, role: "slider", ariaLabel: name, ariaValueMin: "0", ariaValueMax: String(points.length - 1) });
+  box.replaceChildren(readout, plot);
   let chosen = points.length - 1;
   let choose = () => {};
 
@@ -229,20 +323,22 @@ function showTrend(data) {
     const high = Math.max(low + step, Math.ceil(Math.max(...values) / step - 0.001) * step);
     const x = (i) => left + 8 + (i * (width - left - right - 16)) / (points.length - 1);
     const y = (gpa) => top + ((high - gpa) * (height - top - bottom)) / (high - low);
-    const chart = svg("svg", { height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
+    const drawing = svg("svg", { height, viewBox: `0 0 ${width} ${height}`, "aria-hidden": "true" });
     for (let value = low; value <= high + 0.001; value += step) {
       const label = svg("text", { x: 0, y: y(value) + 4 }, value.toFixed(step < 0.5 ? 2 : 1));
-      chart.append(svg("line", { class: "grid", x1: left, x2: width - right, y1: y(value), y2: y(value) }), label);
+      drawing.append(svg("line", { class: "grid", x1: left, x2: width - right, y1: y(value), y2: y(value) }), label);
     }
-    // GPA holds its value until the next update, so the line moves in steps.
-    const path = points.map((point, i) => (i ? `H${x(i)}V${y(point.gpa)}` : `M${x(0)} ${y(point.gpa)}`)).join("");
+    // Within a term the GPA holds until the next update, so that line moves in steps.
+    const path = points.map((point, i) => `${i ? (stepped ? `H${x(i)}V` : `L${x(i)} `) : `M${x(0)} `}${y(point.gpa)}`).join("");
     const cross = svg("line", { class: "cross", y1: top, y2: height - bottom });
-    const dots = points.map((point, i) => svg("circle", { class: "dot", cx: x(i), cy: y(point.gpa), r: 6 }));
-    const [first, last] = [day.format(points[0].at * 1000), day.format(points.at(-1).at * 1000)];
-    chart.append(cross, svg("path", { class: "path", d: path }), ...dots,
-      svg("text", { x: left, y: height - 4 }, first),
-      svg("text", { x: width - right, y: height - 4, "text-anchor": "end" }, last === first ? "" : last));
-    plot.replaceChildren(chart);
+    const dots = points.map((point, i) => svg("circle", { class: point.open ? "dot open" : "dot", cx: x(i), cy: y(point.gpa), r: 6 }));
+    // Name every point when there is room, otherwise only the first and last.
+    const roomy = !stepped && x(1) - x(0) >= 56;
+    const ends = points.at(-1).tick === points[0].tick ? [0] : [0, points.length - 1];
+    const ticks = (roomy ? points.map((_, i) => i) : ends).map((i) =>
+      svg("text", { x: roomy ? x(i) : i ? width - right : left, y: height - 4, "text-anchor": roomy ? "middle" : i ? "end" : "start" }, points[i].tick));
+    drawing.append(cross, svg("path", { class: "path", d: path }), ...dots, ...ticks);
+    plot.replaceChildren(drawing);
 
     choose = (i) => {
       chosen = Math.min(points.length - 1, Math.max(0, i));
@@ -250,10 +346,9 @@ function showTrend(data) {
       cross.setAttribute("x1", x(chosen));
       cross.setAttribute("x2", x(chosen));
       dots.forEach((dot, place) => dot.classList.toggle("on", place === chosen));
-      const details = `${when(point.at)} · ${point.text}`;
-      readout.replaceChildren(el("strong", {}, point.gpa.toFixed(2)), el("span", {}, details));
+      readout.replaceChildren(el("strong", {}, point.gpa.toFixed(2)), el("span", {}, point.text));
       plot.setAttribute("aria-valuenow", chosen);
-      plot.setAttribute("aria-valuetext", `${point.gpa.toFixed(2)}, ${details}`);
+      plot.setAttribute("aria-valuetext", `${point.gpa.toFixed(2)}, ${point.text}`);
     };
     choose(chosen);
     const point = (event) => {
@@ -290,34 +385,37 @@ function showTimeline(data) {
 
 // Calculator
 
-function average(entries) {
-  const credits = entries.reduce((sum, [, credit]) => sum + credit, 0);
-  return credits ? entries.reduce((sum, [grade, credit]) => sum + POINTS[grade] * credit, 0) / credits : null;
-}
-
 function showCalculator(data) {
   const saved = (!data.sample && store.get("calculator")) || {};
   const credits = { ...saved.credits };
   const expected = { ...saved.expected };
   const posted = data.courses.filter((course) => course.grade);
   const waiting = data.courses.filter((course) => !course.grade);
-  const credit = (course) => credits[course.key] ?? CREDITS;
+  // The transcript's credits win. Ask only for the ones INS did not give us.
+  const credit = (course) => course.credits ?? credits[course.key] ?? CREDITS;
+  const past = data.past.flatMap((term) => counted(term.courses));
   const known = () => posted.filter((course) => course.grade in POINTS).map((course) => [course.grade, credit(course)]);
   const check = el("p", { className: "hint" });
 
   const update = () => {
     if (!data.sample) store.set("calculator", { credits, expected });
     const picks = waiting.filter((course) => expected[course.key]);
-    const guess = average([...known(), ...picks.map((course) => [expected[course.key], credit(course)])]);
-    const best = average([...known(), ...waiting.map((course) => ["A+", credit(course)])]);
+    const hoped = [...known(), ...picks.map((course) => [expected[course.key], credit(course)])];
+    const top = [...known(), ...waiting.map((course) => ["A+", credit(course)])];
     const now = Number.parseFloat(data.gpa);
     const left = waiting.length - picks.length;
-    const show = (value) => (value === null ? "–" : value.toFixed(2));
     $("results").replaceChildren(
-      picks.length
-        ? tile("wide cyan", show(guess), el("span", {}, "estimated gpa"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
-        : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa now")),
-      waiting.length ? tile("magenta", show(best), "with all A+") : "",
+      el("div", { className: "tiles" },
+        picks.length
+          ? tile("wide cyan", show(average(hoped)), el("span", {}, "estimated gpa"), el("span", {}, left ? `${left} still open` : Number.isFinite(now) ? `now ${data.gpa}` : ""))
+          : tile("wide cyan", data.gpa || "–", el("span", {}, "gpa now")),
+        waiting.length ? tile("magenta", show(average(top)), "with all A+") : null),
+      past.length
+        ? el("p", { className: "strip" },
+          el("span", {}, "overall ", el("strong", {}, show(average([...past, ...known()]))),
+            ...(picks.length ? [" → ", el("strong", {}, show(average([...past, ...hoped])))] : [])),
+          waiting.length ? el("span", {}, "with all A+ ", el("strong", {}, show(average([...past, ...top])))) : null)
+        : "",
     );
 
     // INS counts credits only for posted courses, so they reveal wrong entries.
@@ -336,12 +434,13 @@ function showCalculator(data) {
   };
 
   const stepper = (course) => {
+    if (course.credits !== undefined) return el("span", { className: "credits" }, credited(course.credits));
     const value = el("output", {});
     const less = el("button", { type: "button", ariaLabel: `Fewer credits for ${course.title}` }, icon("M1 6h10"));
     const more = el("button", { type: "button", ariaLabel: `More credits for ${course.title}` }, icon("M1 6h10M6 1v10"));
     const show = () => {
       const amount = credit(course);
-      value.textContent = `${amount} ${amount === 1 ? "credit" : "credits"}`;
+      value.textContent = credited(amount);
       less.disabled = amount <= 0;
       more.disabled = amount >= 9;
     };
@@ -381,7 +480,8 @@ function showCalculator(data) {
       ? [el("h2", {}, "expected grades"), ...waiting.map(entry)]
       : [el("p", { className: "empty" }, "Every grade is posted, so there is nothing left to estimate.")]),
   );
-  $("posted").replaceChildren(...(posted.length ? [el("h2", {}, "posted courses"), check, ...posted.map(entry)] : []));
+  const unsure = posted.some((course) => course.credits === undefined);
+  $("posted").replaceChildren(...(unsure ? [el("h2", {}, "posted courses"), check, ...posted.map(entry)] : []));
   update();
 }
 
@@ -409,6 +509,7 @@ function start(data) {
   $("app").hidden = false;
   $("tabs").hidden = false;
   showGrades(data);
+  showOverall(data);
   showBreakdown(data);
   showTrend(data);
   showTimeline(data);

@@ -19,6 +19,14 @@ LOGIN = """
   <input type="submit" name="btnLogin" value="" id="btnLogin" style="width:50px;height:50px">
 </form>
 """
+TRANSCRIPT = """
+<?xml version="1.0" encoding="utf-8" ?>
+<root><MAIN><STNO>U0000000</STNO><KNAME>PRIVATE NAME</KNAME><JUMIN>00000000-AA0000000</JUMIN>
+<SIN_PYUNG>4.000000</SIN_PYUNG><MARK><STNO>U0000000</STNO><YEARTERM>20251</YEARTERM>
+<DISPLAY_YEARTERM>2025 Spring Semester</DISPLAY_YEARTERM><HAKSU_NO>OLD1</HAKSU_NO>
+<KWAMOK_KNAME>Signals &amp; Systems</KWAMOK_KNAME><CREDIT>3.0</CREDIT><MARKS>A0</MARKS>
+<JONG_AKNAME>M-R</JONG_AKNAME></MARK></MAIN></root>
+"""
 
 
 class FramedPortalTests(PortalCase):
@@ -31,6 +39,7 @@ class FramedPortalTests(PortalCase):
         self.valid = True
         self.broken = {}
         self.requests = []
+        self.transcript = TRANSCRIPT
 
     def route(self, route):
         req = route.request
@@ -59,6 +68,8 @@ class FramedPortalTests(PortalCase):
             page("No access", status=self.broken[path])
         elif path == "/results":
             page(TABLE.format(grade=self.grade))
+        elif path == urlsplit(portal.TRANSCRIPT).path:
+            page(self.transcript)
         else:
             page(MENU)
 
@@ -76,6 +87,33 @@ class FramedPortalTests(PortalCase):
                 self.assertTrue(self.monitor.deliver())
             send.assert_called_once()
             self.assertIn("<b>A0</b> · Operating System", send.call_args.args[1]["text"])
+        self.assertEqual(self.sign_ins, 1)
+
+    def test_transcript_is_read_daily_and_leaves_private_fields_behind(self):
+        self.assertTrue(self.poll(self.access))
+        self.assertNotIn("past", self.monitor.state)
+        self.monitor.app_url = "https://example.test/app/"
+        self.monitor.past_next = 0
+        self.assertTrue(self.poll())
+        self.assertTrue(self.poll())
+        self.assertEqual(self.requests.count(urlsplit(portal.TRANSCRIPT).path), 1)
+        entries = load(self.monitor.path)["past"]["entries"]
+        self.assertEqual(
+            entries, [["20251", "2025 Spring", "OLD1", "Signals & Systems", 3.0, "A0", "M-R"]]
+        )
+        for private in ("PRIVATE", "00000000-AA", "U0000000"):
+            self.assertNotIn(private, self.monitor.path.read_text())
+
+    def test_unreadable_transcript_never_counts_as_a_failed_check(self):
+        self.assertTrue(self.poll(self.access))
+        self.monitor.app_url = "https://example.test/app/"
+        for body in (LOGIN, TRANSCRIPT.replace("3.0<", "many<")):
+            self.monitor.past_next = 0
+            self.transcript = body
+            self.assertTrue(self.poll())
+            self.assertEqual(self.monitor.state["failures"], 0)
+            self.assertNotIn("past", self.monitor.state)
+            self.assertFalse(self.monitor.past_due())
         self.assertEqual(self.sign_ins, 1)
 
     def test_menu_is_used_when_grade_page_cannot_open_directly(self):

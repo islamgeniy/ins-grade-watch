@@ -80,6 +80,7 @@ def post(bot: dict, method: str, message: str | dict, **params) -> dict:
         if len(plain) == len(message["buttons"]):
             raise
     # A rejected mini app link must never hold back the grade itself.
+    print("Telegram rejected the mini app link. Sending without it.", flush=True)
     return call(bot["token"], method, **params, **content({**message, "buttons": plain}))
 
 

@@ -23,6 +23,7 @@ BOT = DATA / "bot.json"
 ACCESS = DATA / "access.json"
 STATE = DATA / "state.json"
 LOGIN_GAP = 600  # minimum seconds between automatic sign-ins
+PAST_RETRY = 3600  # seconds before trying an unreadable transcript again
 
 
 def ask_credentials() -> dict[str, str]:
@@ -138,6 +139,13 @@ def poll(browser: Browser, access: dict, monitor: Monitor, credentials: dict | N
     save(ACCESS, access)
     monitor.record(report, setup="grades" not in monitor.state)
     print(time.strftime("%Y-%m-%d %H:%M:%S"), "INS checked.", flush=True)
+    if monitor.past_due():
+        # Past terms are extra. A problem here must never look like a failed grade check.
+        monitor.past_next = time.time() + PAST_RETRY
+        try:
+            monitor.record_past(*portal.read_transcript(browser, access))
+        except (portal.PortalError, ValueError) as exc:
+            print(f"{exc} Past terms not updated.", flush=True)
     return True
 
 

@@ -34,6 +34,24 @@ READ_TABLES = r"""
 """
 
 
+TRANSCRIPT = HOME + "ITIS/STD/SJ/SJ_51001/MarkView_xml.aspx"
+
+# This file also holds the student's name and national ID number. Only the course
+# fields named here and the overall GPA ever leave the page.
+READ_TRANSCRIPT = """
+async address => {
+    const reply = await fetch(address, {signal: AbortSignal.timeout(15000)});
+    const xml = new DOMParser().parseFromString((await reply.text()).trim(), 'text/xml');
+    const read = (node, name) => (node.getElementsByTagName(name)[0]?.textContent ?? '').trim();
+    const fields = ['YEARTERM', 'DISPLAY_YEARTERM', 'HAKSU_NO', 'KWAMOK_KNAME', 'CREDIT', 'MARKS',
+        'JONG_AKNAME'];
+    const rows = Array.from(xml.getElementsByTagName('MARK'), mark =>
+        fields.map(name => read(mark, name)));
+    return [rows, read(xml, 'SIN_PYUNG')];
+}
+"""
+
+
 class PortalError(Exception):
     """A safe error for the local log, without page text or credentials."""
 
@@ -188,6 +206,21 @@ def open_page(page: Page, address: str) -> None:
         raise Unavailable(f"INS returned HTTP {response.status}.")
     if response and not response.ok:
         raise PortalError(f"INS returned HTTP {response.status}.")
+
+
+def read_transcript(browser: Browser, access: dict) -> tuple[list[list[str]], str]:
+    """Course rows and the overall GPA behind Academic Results, using the saved session."""
+    context = browser.new_context(storage_state=access.get("session"), locale="en-US")
+    try:
+        page = context.new_page()
+        # INS sends an incomplete certificate chain, so only a real browser page can fetch this.
+        open_page(page, (access.get("pages") or [HOME])[0])
+        rows, official = page.evaluate(READ_TRANSCRIPT, TRANSCRIPT)
+        return rows, official
+    except Error:
+        raise PortalError("Could not read the INS transcript.") from None
+    finally:
+        context.close()
 
 
 def frame_addresses(frame: Frame | None) -> list[str]:

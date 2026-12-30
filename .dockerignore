@@ -8,4 +8,5 @@
 !telegram_bot.py
 !portal.py
 !settings.py
+!transcript.py
 !views.py

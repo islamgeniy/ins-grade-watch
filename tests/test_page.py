@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 import mini_app
 import portal
+import transcript
 from grades import Course, Report
 
 DOCS = Path(__file__).parents[1] / "docs"
@@ -73,6 +74,26 @@ class PageTests(unittest.TestCase):
         for request in self.requests:
             self.assertTrue(request.startswith((self.url, "https://telegram.org/", "data:")))
             self.assertNotIn("Database", request)
+
+    def test_past_terms_and_credits_from_the_transcript(self):
+        rows = [
+            ["20251", "2025 Spring Semester", "OLD1", "Statics", "3.0", "B0", "GE-R"],
+            ["20252", "Course registration", "A1", "Signals", "1.0", "-", "M-R"],
+            ["20252", "Course registration", "B1", "Database", "2.0", "-", "M-R"],
+        ]
+        report = Report([Course("A1", "1", "Signals", "A+"), Course("B1", "1", "Database", "")])
+        page = self.open(mini_app.link(self.url, report, 5, [], transcript.parse(rows)))
+        self.assertIn("overall 3.38", page.inner_text("#tiles"))  # (3 × 3 + 1 × 4.5) / 4
+        page.click("#tab-statistics")
+        page.click("#terms .bar")
+        self.assertIn("Statics", page.inner_text("#terms"))
+        page.click("#filters button:text-is('major')")
+        self.assertEqual(page.locator("#breakdown .count").all_inner_texts(), ["1", "1"])
+        page.click("#tab-calculator")
+        self.assertEqual(page.locator(".credits button").count(), 0)
+        page.select_option("#waiting select", "A0")
+        self.assertIn("4.17", page.inner_text("#results"))
+        self.assertIn("3.58", page.inner_text("#results"))
 
     def test_page_without_grades_explains_itself(self):
         for address in (self.url, f"{self.url}#{TELEGRAM[1:]}", f"{self.url}#broken"):
