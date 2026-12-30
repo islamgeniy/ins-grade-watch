@@ -486,6 +486,7 @@ h2 {
 }
 .plot {
   margin: 0 var(--edge);
+  height: 190px;
   touch-action: pan-y;
   cursor: crosshair;
 }
